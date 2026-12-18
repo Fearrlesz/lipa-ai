@@ -78,6 +78,7 @@
 38. Добавлен приватный авторский текст типа `books` (`book-001`, `public=false`): оригинал, чистовик, метаданные и журнал правок — локально в `data/`; содержимое и название не раскрываются. Объём: 26 664 символа, 9546 токенов, 16 фрагментов `<=700` токенов (токены фрагментов 376–700), 16 SFT-примеров (427–751 токен после chat template); склейка фрагментов без пробелов совпадает с чистовиком. Правки только технические: сняты жёсткие переносы строк, восстановлены абзацы, сохранены авторские написания и пунктуация. После пересборки `all.jsonl` — 108 примеров / 22 документа (`books` 16, `cinephilium` 49, `scenarios` 36, `reviews` 5, `external_consented` 2; `public=true` 68, `public=false` 40); `train.jsonl` — 103 записи / 21 документ, `val.jsonl` — 5 записей / 1 документ (`scenario-003`). `local_train.jsonl`/`local_val.jsonl` из эксперимента `local_v1` не менялись.
 39. Сравнение base vs `adapters/local_v1` на 12 golden-промптах (`infer.py --max-new-tokens 180`, `infer_local_v1.log`, 1039 с): адаптер перенял стиль корпуса, но инструкции соблюдает хуже базы; на части промптов — дегенеративные повторы и уход от темы. Вывод: `local_v1` — диагностический прогон, не рабочий помощник; следующие шаги — assistant-only loss, балансировка датасета, проверка чекпоинтов эпох 1–2, добавление инструкционных примеров.
 40. Добавлены 17 собственных рецензий на музыку (тип `music_reviews`, документы `music_review-001` … `music_review-017`, `public=false` по умолчанию: публикация автором не подтверждалась; согласие третьих лиц не требуется). Оригиналы — `data/raw/music_reviews/`, чистовики и метаданные — `data/processed/music_reviews/`, журналы правок — `data/edits/music_reviews/`. Тексты присланы одной вставкой и разделены по заголовкам; два эпиграфа отнесены к следующим за ними рецензиям. Техническая чистка: удалены декоративные разделители из подчёркиваний/длинных тире, хвостовые пробелы и лишние пустые строки; авторские формулировки, опечатки, цензурированные замены, эмодзи, латиница и пунктуация сохранены. Итого: 17 документов, 55 394 символа (348 абзацев), 41 фрагмент `<=700` токенов (21 050 токенов по фрагментам, 26–700 на фрагмент). `chunks_to_sft.py` пересобрал `all.jsonl`: 149 примеров, 39 документов, 77–751 токен после chat template (лимит 768), дублей assistant-текстов нет; `music_reviews` — 41 пример; типы: `cinephilium` 49, `scenarios` 36, `music_reviews` 41, `reviews` 5, `books` 16, `external_consented` 2; `public=true` 68, `public=false` 81. `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train — 147 записей / 38 документов (68 `public=true` + 79 `public=false`), val — 2 записи / 1 документ (`music_reviews`, `public=false`). `local_train.jsonl`/`local_val.jsonl` не менялись. Обучение не запускалось.
+41. Автор подтвердил публичность всех 17 рецензий на музыку (`music_reviews`, `public=true`); согласие третьих лиц не требуется, это собственные тексты автора. Обновлены метаданные, пересобраны фрагменты (41), `all.jsonl` и split теми же командами. Итого `all.jsonl`: 149 примеров / 39 документов, `public=true` — 109 записей / 36 документов, `public=false` — 40 записей / 3 документа (приватные `books`, `external_consented` и приватный `scenarios`); типы: `books` 16, `cinephilium` 49, `external_consented` 2, `music_reviews` 41, `reviews` 5, `scenarios` 36. Split (`--group-key group_key --eval-count 1 --seed 42`): train — 147 записей / 38 документов (107 `public=true` / 35 документов + 40 `public=false` / 3 документа), val — 2 записи / 1 документ (`music_reviews`, `public=true`). `train.py` переведён на assistant-only лосс: датасет подаётся как `messages` без предварительного `text`, включён `assistant_only_loss=True` (TRL использует training chat template Qwen2.5 с `{% generation %}`), поэтому loss и eval_loss считаются только по токенам ответа ассистента, а инструкция/промпт и служебные токены шаблона замаскированы `-100`. Проверка на всех 149 примерах: 92 482 токена, из них 85 181 токен ответа участвует в лоссе и 7 301 токен промпта/шаблона замаскирован (49 на пример, 7,89%); длины 77–751, пропусков assistant-токенов нет. `training_summary.json` теперь фиксирует `assistant_only_loss: true`. `local_train.jsonl`/`local_val.jsonl` и `adapters/local_v1` не менялись; обучение с новым лоссом не запускалось.
 
 ## 5. Текущие артефакты
 
@@ -110,9 +111,9 @@
 | `data/processed/scenarios/in_yan_redaktsiya_scena_1_clean.txt`, `in_yan_redaktsiya_scena_2_clean.txt` | Публичные сцена 1 и сцена 2 «Инь-Ян» в редакции (локально; оригиналы в `data/raw/scenarios/`) |
 | `data/processed/cinephilium/chto_ya_nashel_v_baze_clean.txt` | Публичная статья Cinephilium (локально; оригинал в `data/raw/cinephilium/`) |
 | `data/processed/reviews/stalker_esse_clean.txt` | Публичное эссе о фильме «Сталкер» (локально; оригинал в `data/raw/reviews/`) |
-| `data/processed/music_reviews/` | 17 локальных документов типа `music_reviews` (`public=false`); оригиналы в `data/raw/music_reviews/` (локально) |
-| `data/processed/sft/all.jsonl` | 149 SFT-примеров по 39 документам (локально) |
-| `data/processed/sft/train.jsonl`, `val.jsonl` | Разбиение по `group_key`: 147 записей / 38 документов в train, 2 записи / 1 документ в val (`music_reviews`, `public=false`) (локально) |
+| `data/processed/music_reviews/` | 17 документов типа `music_reviews` (`public=true`, публичность подтверждена автором); оригиналы в `data/raw/music_reviews/` (локально) |
+| `data/processed/sft/all.jsonl` | 149 SFT-примеров по 39 документам (109 `public=true` / 36 документов, 40 `public=false` / 3 документа) (локально) |
+| `data/processed/sft/train.jsonl`, `val.jsonl` | Разбиение по `group_key`: train — 147 записей / 38 документов (107 `public=true` / 35 документов + 40 `public=false` / 3 документа), val — 2 записи / 1 документ (`music_reviews`, `public=true`) (локально) |
 | `data/processed/sft/local_train.jsonl`, `local_val.jsonl` | Локальное разбиение для `local_v1`: 84 записи / 17 документов в train, 8 записей / 4 документа в val (локально) |
 | `adapters/local_v1/`, `train_metrics_local_v1.jsonl`, `train_local_v1.log` | Локальный адаптер (3 эпохи, с приватными данными), метрики и лог прогона; не публиковать |
 | `docs/` | Документация проекта |
@@ -227,6 +228,7 @@
 
 - `--max-length` по умолчанию **768** (было 512).
 - `--data-file`, `--eval-file`.
+- Лосс только по ответам ассистента: датасет подаётся как `messages`, `assistant_only_loss=True` (TRL training chat template Qwen2.5 с `{% generation %}`); инструкция/промпт и служебные токены шаблона маскируются `-100` и в train, и в eval; `training_summary.json` фиксирует `assistant_only_loss: true`.
 - При заданном `--eval-file`:
   - `eval_strategy="steps"` при `--eval-steps > 0`, иначе `"epoch"`;
   - `save_strategy` синхронизирована с eval;
@@ -244,7 +246,7 @@
 
 ## 8. Известные ограничения и замечания
 
-- `completion_only_loss` сейчас не включён: датасет подаётся как `text`, loss считается по всему диалогу, включая реплики пользователя. Нужно сравнить с `messages` + `completion_only_loss=True` на реальном датасете.
+- Лосс считается только по ответам ассистента (`assistant_only_loss=True`); инструкция/промпт и служебные токены шаблона не участвуют в loss. `adapters/local_v1` обучался со старым режимом (loss по всему диалогу); сравнение с новым прогоном ещё не делалось.
 - `expandable_segments not supported on this platform` — безобидное предупреждение PyTorch на Windows, на работу не влияет.
 - `Qwen2.5-1.5B-Instruct` имеет контекст 32k токенов, но обучение ограничено `max_length` (сейчас 768) из-за 6 ГБ VRAM.
 - Длинные сцены/рецензии нужно резать на логические фрагменты; при валидации делить по целым документам/сценам.
@@ -255,11 +257,11 @@
 
 1. Собрать реальный датасет по плану `docs/DATASET_PLAN.md` (первый материал — рецензия пользователя уже сохранён и нарезан).
 2. Согласовать формат задач для `chunks_to_sft.py` (стиль/редактура/продолжение сцены) и собрать train/val по `group_key`.
-3. Сформировать первые обучающие примеры и проверить `completion_only_loss`.
-4. Локальный адаптер `adapters/local_v1` обучен (3 эпохи) и проверен на 12 golden-промптах: стиль перенял, но инструкции соблюдает хуже базы, есть повторы; следующий шаг — assistant-only loss и балансировка датасета.
+3. Формат SFT-примеров, split по `group_key` и assistant-only лосс проверены на реальных данных (149 примеров); замер на обучении — после отдельного запуска `train.py`.
+4. Локальный адаптер `adapters/local_v1` обучен (3 эпохи) и проверен на 12 golden-промптах: стиль перенял, но инструкции соблюдает хуже базы, есть повторы; следующий шаг — переобучение с assistant-only loss и балансировка датасета.
 5. Проверить длину 768 на реальных сценах; при OOM — 512/384 или нарезка.
-6. Сравнить `completion_only_loss=True` и текущий формат по `eval_loss` и golden-промптам.
-7. Собрать публичное подмножество (статья + рецензии) и обучить публичный адаптер.
+6. Сравнить новый прогон с `assistant_only_loss=True` и `local_v1` (лосс по всему диалогу) по `eval_loss` и golden-промптам.
+7. Собрать публичное подмножество (`public=true`: 109 примеров / 36 документов, из них train 107 / 35 и val 2 / 1) и обучить публичный адаптер.
 8. Проверить публичный адаптер на утечки приватных текстов.
 9. Создать GitHub `lipa-ai`, HF model repo, model card; лицензию выбрать позже.
 10. Вести посты в Telegram-канале по плану `docs/TG_CHANNEL.md`.

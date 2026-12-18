@@ -53,10 +53,7 @@ C:\ai-finetune\data\
 {"messages": [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]}
 ```
 
-Позже сравнить два варианта:
-
-1. Текущий: `messages` → chat template → поле `text`; лосс по всему диалогу.
-2. `messages` + `completion_only_loss=True`; лосс только по ответам ассистента.
+Выбранный формат (с 2026-12-19): `messages` → TRL `SFTTrainer` с `assistant_only_loss=True`; лосс и `eval_loss` считаются только по ответам ассистента, промпт/инструкция и служебные токены шаблона замаскированы `-100`. Для Qwen2.5 TRL использует training chat template с `{% generation %}`. Ранее в baseline/`local_v1` датасет подавался как `text` и лосс считался по всему диалогу — это оставлено только как историческая точка сравнения.
 
 ## 4. Длина и нарезка
 

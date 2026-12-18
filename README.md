@@ -241,7 +241,11 @@ Smoke-тест на `--max-length 768` прошёл: peak 1.98 ГБ allocated, 3
 - `SFTConfig`/`SFTTrainer`: `batch_size=1`, `gradient_accumulation_steps=8`,
   gradient/activation checkpointing, `optim="paged_adamw_8bit"`, `max_length=768` по умолчанию,
   `fp16=True`, `bf16=False`, `use_cache=False`, `report_to="none"`, `seed=42`.
+- Loss только по ответам ассистента: датасет подаётся как `messages`, включён
+  `assistant_only_loss=True` (TRL training chat template Qwen2.5 с `{% generation %}`);
+  инструкция/промпт и служебные токены шаблона замаскированы `-100` в train и eval.
 - `--data-file` — JSONL с `{"messages":[...]}`; `--eval-file` — валидация.
+- `training_summary.json` фиксирует `assistant_only_loss: true`.
 - Адаптер сохраняется в `C:\ai-finetune\my_lora_adapter` (там же токенизатор).
 - `LiveMetricsCallback` печатает метрики в консоль и пишет `train_metrics.jsonl`.
   Поля обучения: `phase, step, total_steps, epoch, loss, grad_norm, lr, token_accuracy,

@@ -14,6 +14,8 @@ QLoRA-дообучение Qwen2.5-1.5B-Instruct под 6 ГБ VRAM (Windows, RT
 По умолчанию max_length=768. Каждый шаг печатается в консоль (loss, grad_norm, VRAM, время)
 и пишется в train_metrics.jsonl. При наличии --eval-file включаются валидация, чекпоинты,
 выбор лучшего адаптера по eval_loss и (опционально) ранняя остановка.
+Loss считается только по токенам ответа ассистента: инструкция пользователя и служебные
+токены chat template замаскированы (-100) через assistant_only_loss=True (TRL).
 Во втором окне можно запустить monitor.ps1 — живые метрики + загрузка GPU.
 """
 
@@ -197,20 +199,18 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def load_messages_dataset(path: str, tokenizer, split_name: str):
-    """Загружает JSONL с messages и превращает диалоги в поле text через chat template."""
+def load_messages_dataset(path: str, split_name: str):
+    """Загружает JSONL с messages, сохраняя диалоги для assistant-only лосса."""
     if not os.path.isfile(path):
         raise SystemExit(f"Файл {split_name} не найден: {path}")
     raw = load_dataset("json", data_files=path, split="train")
-
-    def format_example(example):
-        text = tokenizer.apply_chat_template(
-            example["messages"], tokenize=False, add_generation_prompt=False
+    if "messages" not in raw.column_names:
+        raise SystemExit(
+            f"В файле {split_name} нет поля 'messages': нужен формат messages "
+            "для расчёта лосса только по ответам ассистента."
         )
-        return {"text": text}
-
-    dataset = raw.map(format_example, remove_columns=raw.column_names)
-    print(f"{split_name}: {len(dataset)} примеров ({path})")
+    dataset = raw.remove_columns([c for c in raw.column_names if c != "messages"])
+    print(f"{split_name}: {len(dataset)} примеров ({path}), формат messages", flush=True)
     return dataset
 
 
@@ -265,11 +265,11 @@ def main() -> None:
         ],
     )
 
-    # --- Датасеты: JSONL с messages -> chat template -> поле text ---
-    dataset = load_messages_dataset(args.data_file, tokenizer, "train")
+    # --- Датасеты: JSONL с messages напрямую в conversational-формате ---
+    dataset = load_messages_dataset(args.data_file, "train")
     eval_dataset = None
     if args.eval_file:
-        eval_dataset = load_messages_dataset(args.eval_file, tokenizer, "eval")
+        eval_dataset = load_messages_dataset(args.eval_file, "eval")
 
     eval_enabled = eval_dataset is not None
     if eval_enabled:
@@ -352,11 +352,22 @@ def main() -> None:
         cfg["max_length"] = args.max_length
     elif "max_seq_length" in fields:
         cfg["max_seq_length"] = args.max_length
+    if "assistant_only_loss" not in fields:
+        raise SystemExit(
+            "Установленная версия TRL не поддерживает SFTConfig.assistant_only_loss; "
+            "нужна версия TRL с assistant_only_loss для расчёта лосса только по ответам."
+        )
+    cfg["assistant_only_loss"] = True
     if args.max_steps > 0:
         cfg["max_steps"] = args.max_steps
     cfg = {k: v for k, v in cfg.items() if k in fields}
 
     training_args = SFTConfig(**cfg)
+    print(
+        "Лосс: только по токенам ответа ассистента (assistant_only_loss=True); "
+        "инструкция/промпт и служебные токены шаблона замаскированы (-100).",
+        flush=True,
+    )
 
     trainer_kwargs = dict(
         model=model,
@@ -408,6 +419,7 @@ def main() -> None:
         "train_examples": len(dataset),
         "eval_examples": len(eval_dataset) if eval_dataset is not None else 0,
         "eval_enabled": eval_enabled,
+        "assistant_only_loss": True,
         "early_stopping_patience": args.early_stopping_patience,
         "resume_from_checkpoint": args.resume_from_checkpoint,
         "best_checkpoint": getattr(trainer.state, "best_model_checkpoint", None),
