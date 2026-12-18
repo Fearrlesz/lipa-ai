@@ -38,6 +38,8 @@ def parse_args() -> argparse.Namespace:
                         help="Максимум токенов на фрагмент (по умолчанию 700; запас под chat template и промпт)")
     parser.add_argument("--min-tokens", type=int, default=10,
                         help="Фрагменты короче этого числа токенов пропускаются (по умолчанию 10)")
+    parser.add_argument("--exclude-dir", action="append", default=[],
+                        help="Папка относительно --input-dir, которую пропустить (можно несколько раз)")
     parser.add_argument("--model-id", default=DEFAULT_MODEL_ID,
                         help="Токенизатор какой модели использовать")
     return parser.parse_args()
@@ -143,10 +145,14 @@ def main() -> None:
     tokenizer = load_tokenizer(args.model_id)
 
     files = []
+    excluded = {(input_dir / d).resolve() for d in args.exclude_dir}
     for path in sorted(input_dir.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in TEXT_EXTENSIONS:
             continue
         if output_dir in path.parents or path == output_dir:
+            continue
+        resolved = path.resolve()
+        if any(ex == resolved or ex in resolved.parents for ex in excluded):
             continue
         files.append(path)
     if not files:

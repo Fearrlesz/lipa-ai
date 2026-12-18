@@ -67,6 +67,7 @@
 27. Добавлено авторское публичное эссе/рецензия о фильме «Сталкер» (`reviews/stalker_esse`, документ `review-002`, `public=true`): оригинал — `data/raw/reviews/stalker_esse_raw.txt`, чистовик — `data/processed/reviews/stalker_esse_clean.txt`, метаданные — `..._clean_meta.json`, журнал правок — `data/edits/reviews/stalker_esse_edits.md`. Убраны только UI-строки «Сталкер: —» и «05.»; заголовок-предупреждение о спойлерах, авторская пунктуация, строчные буквы и намеренно спорная трактовка сохранены. Нарезка: 4501 символ, 1533 токена, 3 фрагмента (макс. 699). `chunks_to_sft.py` пересобрал `all.jsonl`: 30 примеров, 5 документов, 214–750 токенов на пример (лимит 768); `reviews`: 5 примеров (3 — «Сталкер», 2 — «Тайна реки Сучжоу»), `group_key=reviews/stalker_esse_clean`. `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train — 28 записей / 4 документа (`cinephilium` + `external_consented` + `scenarios` + «Сталкер»), val — 2 записи / 1 документ (`reviews/taina_reki_suchzhou_clean`). Обучение не запускалось.
 28. Запущен промежуточный baseline `adapters/baseline_v1` на `train.jsonl` (28 примеров / 4 документа) и `val.jsonl` (2 примера / 1 документ): 1 эпоха, 4 шага оптимизатора, `max_length=768`. Train loss: 2.7599 → 2.5964 → 2.3956 → 2.4882; eval_loss 2.6177, eval token accuracy 0.4701; peak VRAM 2.61 ГБ allocated, занято на GPU ~4.13 ГБ; время обучения 198.7 с. Сохранены `adapters/baseline_v1/checkpoint-4`, адаптер и `training_summary.json` (локально, `adapters/` в git не попадает). Лосс считается по всей последовательности chat template (инструкция + ответ + служебные токены), маскирование инструкции не включено: в train инструкция занимает 20 токенов, ответ — 163–699 токенов (~96% содержательных токенов). Сэмплы вывода для проверки сохранены локально в `adapters/baseline_v1/preview_prompt1.txt`.
 29. Добавлен `chat.py` — интерактивный чат с базой Qwen2.5-1.5B-Instruct (4-bit) и LoRA-адаптером: потоковый вывод, история в памяти, `/clear`, `/help`, `/exit`, обрезка контекста, опции `--adapter`, `--max-new-tokens`, `--max-context-tokens`, `--temperature`, `--top-p`, `--greedy`, `--no-stream`, `--system`. По умолчанию используется `adapters/baseline_v1`. Добавлена инструкция в `README.md` (раздел 7), `.gitignore` дополнен `*_metrics*.jsonl`. Smoke-тест `chat.py` на `baseline_v1` (стриминг и `--no-stream`) прошёл с кодом 0.
+30. Добавлены шесть авторских публичных постов из Telegram-канала Cinephilium (`cinephilium-002`–`cinephilium-007`, `public=true`): «Гарри Поттер» вернулся; 20 вопросов для создания персонажа; возвращение к написанию сценариев; короткий пост; разбор оценок «Закулисья реальности»; «Синефилиум 2.0». Оригиналы — `data/raw/cinephilium/`, чистовики — `data/processed/cinephilium/`, журналы правок — `data/edits/cinephilium/`. Удалены только URL, UI-строка, служебный блок канала (в новостном посте) и склеенные технические переносы; слова, эмодзи, авторская пунктуация и опечатки сохранены. Нарезка: 6 документов, 17 827 символов, 6 381 токен, 12 фрагментов (макс. 690). `chunks_to_sft.py` пересобрал `all.jsonl`: 42 примера, 11 документов, 84–750 токенов на пример (лимит 768); `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train — 40 записей / 10 документов, val — 2 записи / 1 документ (`external_consented`, `public=false`). В `scripts/prepare_texts.py` добавлен `--exclude-dir` для пропуска папок внутри `data/processed/`; обучение не запускалось.
 
 ## 5. Текущие артефакты
 
@@ -77,7 +78,7 @@
 | `chat.py` | Интерактивный чат с адаптером (потоковый вывод, история в памяти) |
 | `monitor.ps1` | Живой монитор GPU + `train_metrics.jsonl` (обучение, валидация, чекпоинты) |
 | `scripts/split_dataset.py` | Разбиение JSONL на train/val по записям или группам |
-| `scripts/prepare_texts.py` | Подсчёт токенов и нарезка очищенных текстов на фрагменты JSONL |
+| `scripts/prepare_texts.py` | Подсчёт токенов и нарезка очищенных текстов на фрагменты JSONL; `--exclude-dir` позволяет пропустить папку |
 | `scripts/chunks_to_sft.py` | Упаковка фрагментов в `messages`-примеры с проверкой лимита 768 |
 | `data.jsonl` | Демо-датасет, 20 диалогов |
 | `data_train_demo.jsonl`, `data_val_demo.jsonl` | Демо-разбиение 16/4 для проверки eval |
@@ -98,8 +99,8 @@
 | `data/processed/scenarios/dogville_razbor_clean.txt` | Публичный сценарий разбора «Догвилль» (локально; оригинал в `data/raw/scenarios/`) |
 | `data/processed/cinephilium/chto_ya_nashel_v_baze_clean.txt` | Публичная статья Cinephilium (локально; оригинал в `data/raw/cinephilium/`) |
 | `data/processed/reviews/stalker_esse_clean.txt` | Публичное эссе о фильме «Сталкер» (локально; оригинал в `data/raw/reviews/`) |
-| `data/processed/sft/all.jsonl` | 30 SFT-примеров по 5 документам (локально) |
-| `data/processed/sft/train.jsonl`, `val.jsonl` | Smoke-разбиение по `group_key`: 28 записей / 4 документа в train, 2 записи / 1 документ в val |
+| `data/processed/sft/all.jsonl` | 42 SFT-примера по 11 документам (локально) |
+| `data/processed/sft/train.jsonl`, `val.jsonl` | Smoke-разбиение по `group_key`: 40 записей / 10 документов в train, 2 записи / 1 документ в val (локально) |
 | `docs/` | Документация проекта |
 
 ## 6. Результаты обучений
