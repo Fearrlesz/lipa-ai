@@ -59,6 +59,8 @@
 19. Smoke-тест `train.py` на `data/processed/sft/reviews.jsonl`: 2 примера, 1 шаг оптимизатора, loss 2.8846, `grad_norm=1.8509`, `tok_acc=0.4346`, peak VRAM 2.48 ГБ allocated / 3.89 ГБ занято на GPU. Выход `_smoke_review_sft_768/`.
 20. Подготовлен приём следующего внешнего текста «Как прошёл день студента» (с согласия): создана папка `data/processed/external_consented/`, локальный шаблон согласия `data/consent.md`; `consent.md` добавлен в `.gitignore`. Текст ещё не получен; публичность (`public`) не определена — по умолчанию `false`.
 21. Добавлена инструкция `docs/HOWTO_ADD_TEXTS.md` — полный цикл добавления текста (оригинал → чистовик → согласие → правки → meta → chunks → SFT → split → train → журналы). Созданы локальные шаблоны: `data/journal/PRIVATE_JOURNAL.md`, `data/replacements.md`, `data/edits/<тип>/`; папка `adapters/` добавлена в `.gitignore`. Обнаружены файлы `data/raw/external_consented/kak_proshel_den_studenta_raw.txt` и `data/processed/external_consented/kak_proshel_den_studenta_clean.txt`; они ещё не зарегистрированы (нет meta, согласия, журнала правок, нарезки).
+22. Внесена документация об изменениях в файлах, связанных с kak_proshel_den_studenta. Заменены реальное имя одного из студентов, некоторые опечатки, версия очищенна, для публичной публикации на момент 18/12/26 согласие не дано. 
+23. Подготовка к обучению (без запуска `train.py`): `prepare_texts.py --max-tokens 700` обработал 2 файла — 2575 токенов, 4 фрагмента (`external_consented`: 1351 токен / 2 фрагмента, макс. 694; `reviews`: 1224 токена / 2 фрагмента, макс. 635). `chunks_to_sft.py` собрал `data/processed/sft/all.jsonl`: 4 примера, 2 документа, 640–745 токенов на пример (лимит 768). `split_dataset.py --group-key group_key --eval-count 1 --seed 42` дал smoke-разбиение: train — 2 записи одного документа (`external_consented`), val — 2 записи одного документа (`reviews`). Для реального обучения 2 документов мало; обучение не запускалось по договорённости.
 
 ## 5. Текущие артефакты
 
@@ -84,6 +86,8 @@
 | `_smoke_review_sft_768/` | Результат smoke-теста обучения на SFT-примерах рецензии |
 | `_smoke_review_sft_768.log` | Лог smoke-теста на SFT-примерах рецензии |
 | `docs/HOWTO_ADD_TEXTS.md` | Полный цикл добавления текстов, согласий, правок и журналов |
+| `data/processed/sft/all.jsonl` | 4 SFT-примера по 2 документам (локально) |
+| `data/processed/sft/train.jsonl`, `val.jsonl` | Smoke-разбиение по `group_key`: 1 документ в train, 1 в val |
 | `docs/` | Документация проекта |
 
 ## 6. Результаты обучений
