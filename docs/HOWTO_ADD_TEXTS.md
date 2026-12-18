@@ -46,7 +46,8 @@ C:\ai-finetune\
 └── scripts\
     ├── prepare_texts.py            # нарезка текстов на фрагменты
     ├── chunks_to_sft.py            # фрагменты -> messages-примеры
-    └── split_dataset.py            # train/val по записям или документам
+    ├── split_dataset.py            # train/val по записям или документам
+    └── inspect_data.py             # просмотр токенов/записей/chat template
 ```
 
 Типы (`<тип>`):
@@ -296,6 +297,13 @@ Set-Location C:\ai-finetune
 - или сократи инструкцию/system prompt.
 
 Почему: лучше заранее получить ошибку, чем молча потерять конец фрагмента при обучении. `group_key` нужен, чтобы при разбиении train/val фрагменты одного документа не попали одновременно в обучение и валидацию.
+
+Если хочется посмотреть внутрянку — какие именно фрагменты и токены получились, как выглядит chat template — используй `scripts\inspect_data.py` (подробно — в [`INSPECT_DATA.md`](INSPECT_DATA.md)):
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts\inspect_data.py data\processed\sft\all.jsonl --list
+.\.venv\Scripts\python.exe -X utf8 scripts\inspect_data.py data\processed\sft\all.jsonl --record 5 --render-chat --tokens --limit 30
+```
 
 ---
 

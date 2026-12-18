@@ -62,6 +62,7 @@
 22. Внесена документация об изменениях в файлах, связанных с kak_proshel_den_studenta. Заменены реальное имя одного из студентов, некоторые опечатки, версия очищенна, для публичной публикации на момент 18/12/26 согласие не дано. 
 23. Подготовка к обучению (без запуска `train.py`): `prepare_texts.py --max-tokens 700` обработал 2 файла — 2575 токенов, 4 фрагмента (`external_consented`: 1351 токен / 2 фрагмента, макс. 694; `reviews`: 1224 токена / 2 фрагмента, макс. 635). `chunks_to_sft.py` собрал `data/processed/sft/all.jsonl`: 4 примера, 2 документа, 640–745 токенов на пример (лимит 768). `split_dataset.py --group-key group_key --eval-count 1 --seed 42` дал smoke-разбиение: train — 2 записи одного документа (`external_consented`), val — 2 записи одного документа (`reviews`). Для реального обучения 2 документов мало; обучение не запускалось по договорённости.
 24. Добавлен собственный публичный сценарий YouTube-разбора «Разбор фильма „Догвилль“» (`scenarios/dogville_razbor`, документ `scenario-001`, `public=true`): оригинал — `data/raw/scenarios/dogville_razbor_raw.txt`, чистовик — `data/processed/scenarios/dogville_razbor_clean.txt`, метаданные — `..._clean_meta.json`, журнал правок — `data/edits/scenarios/dogville_razbor_edits.md`. В чистовике снята только Markdown-разметка, ремарки переведены в скобки; текст, лексика и пунктуация сохранены. Нарезка: 10219 символов, 3942 токена, 7 фрагментов (макс. 697). `chunks_to_sft.py` пересобрал `all.jsonl`: 11 примеров, 3 документа, 352–748 токенов на пример (лимит 768); `scenarios`: 7 примеров, `group_key=scenarios/dogville_razbor_clean`. `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train — 9 записей / 2 документа (`external_consented` + `scenarios`), val — 2 записи / 1 документ (`reviews`). Это smoke-разбиение; `train.py` не запускался.
+25. Добавлен `scripts/inspect_data.py` — локальный просмотр внутренностей пайплайна: список записей без текста (`--list`), запись целиком (`--record N`), таблица токенов Qwen (`--tokens`), отрендеренный chat template и токены по ролям (`--render-chat`), токены всего чата (`--tokens --full-chat`), вывод в UTF-8-файл (`--out`). Добавлена инструкция `docs/INSPECT_DATA.md` (где лежат raw/clean/chunks/SFT/метрики и как их смотреть), ссылки из `README.md` и `docs/HOWTO_ADD_TEXTS.md`. Приватные тексты остаются в `data/`.
 
 ## 5. Текущие артефакты
 
@@ -87,6 +88,8 @@
 | `_smoke_review_sft_768/` | Результат smoke-теста обучения на SFT-примерах рецензии |
 | `_smoke_review_sft_768.log` | Лог smoke-теста на SFT-примерах рецензии |
 | `docs/HOWTO_ADD_TEXTS.md` | Полный цикл добавления текстов, согласий, правок и журналов |
+| `docs/INSPECT_DATA.md` | Как смотреть токены, фрагменты, SFT-примеры и лог обучения |
+| `scripts/inspect_data.py` | Локальный просмотр JSONL: записи, токены Qwen, chat template |
 | `data/processed/scenarios/dogville_razbor_clean.txt` | Публичный сценарий разбора «Догвилль» (локально; оригинал в `data/raw/scenarios/`) |
 | `data/processed/sft/all.jsonl` | 11 SFT-примеров по 3 документам (локально) |
 | `data/processed/sft/train.jsonl`, `val.jsonl` | Smoke-разбиение по `group_key`: 9 записей / 2 документа в train, 2 записи / 1 документ в val |
