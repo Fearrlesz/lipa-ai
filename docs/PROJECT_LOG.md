@@ -74,6 +74,7 @@
 34. Тематический отбор по `FierceLLM/ru-instruct-10k` (кино, сценарий, драматургия): строгий фильтр дал 59 диалогов из 9 905 (тема в вопросе — 42, тема в ответе — 17; с PII-подобными паттернами — 2), широкий — 770. Результаты локально: `data/external/ru-instruct-10k/cinema_filtered.jsonl`, `cinema_answers.md`, `cinema_wide.jsonl`, скрипт `filter_cinema.py`. Для ручного разбора диалоги разложены на 4 партии в `data/external/ru-instruct-10k/review/` (сценарии — 14, разборы — 20, поиск/факты — 21, не по теме — 4). В датасет обучения и в HF не загружалось; `train.py` не запускался.
 35. Добавлен авторский публичный пост-рецензия из Telegram-канала Cinephilium (`cinephilium-014`, `public=true`, «Обсессия» или театр одной актрисы 🎃). Оригинал — `data/raw/cinephilium/obsessiya_teatr_odnoi_aktrisy_raw.txt`, чистовик — `data/processed/cinephilium/obsessiya_teatr_odnoi_aktrisy_clean.txt`, журнал правок — `data/edits/cinephilium/obsessiya_teatr_odnoi_aktrisy_edits.md`. Удалён только URL страницы фильма в заголовке, убраны хвостовые/ведущие пробелы и пустые строки сверх одной; слова, эмодзи, заголовки, авторская пунктуация и опечатки сохранены. Нарезка: 4 484 символа, 1 720 токенов, 3 фрагмента (макс. 696 токенов), 3 SFT-примера (733/747/393 токена). `chunks_to_sft.py` пересобрал `all.jsonl`: 63 примера, 18 документов, 84–751 токен на пример (лимит 768); `cinephilium` — 49, `external_consented` — 2, `reviews` — 5, `scenarios` — 7; `public=true` — 61 запись, `public=false` — 2. `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train — 60 записей / 17 документов (58 `public=true` + 2 `public=false`), val — 3 записи / 1 документ (`cinephilium/zakulisye_realnosti_analiz_ocenok_clean`, `public=true`); из-за добавления группы валидационная группа снова сменилась, для публичного адаптера train нужно фильтровать по `public=true`. Обучение не запускалось.
 36. Добавлены два авторских публичных фрагмента сценария «Инь-Ян» в редакции (`scenario-002`, `scenario-003`, тип `scenarios`, `public=true`): «сцена 1 (редакция)» — `data/raw/scenarios/in_yan_redaktsiya_scena_1_raw.txt` → `data/processed/scenarios/in_yan_redaktsiya_scena_1_clean.txt`; «сцена 2 (редакция)» — `data/raw/scenarios/in_yan_redaktsiya_scena_2_raw.txt` → `data/processed/scenarios/in_yan_redaktsiya_scena_2_clean.txt`; метаданные и журналы правок — в `data/processed/scenarios/` и `data/edits/scenarios/`. Удалены только служебные поля шапки (`Название`, `Автор`, `Тип`), хвостовые пробелы и лишние пустые строки; слова, реплики, ремарки, пунктуация и авторские особенности сохранены. Сцена 1: 2 810 символов, 1 259 токенов, 2 фрагмента (макс. 686) → 2 SFT-примера (737/624 токена). Сцена 2: 7 630 символов, 3 241 токен, 5 фрагментов (макс. 700) → 5 SFT-примеров (751/739/669/748/589 токенов). Дополнительно добавлен приватный документ `scenario-004` (`scenarios`, `public=false`, название и содержимое не раскрываются; технически убраны служебные поля титульного листа и номера страниц): 31 659 символов, 14 644 токена, 22 фрагмента (макс. 700) → 22 SFT-примера (277–751 токен). `chunks_to_sft.py` пересобрал `all.jsonl`: 92 примера, 21 документ, 84–751 токен (лимит 768); типы: `cinephilium` — 49, `scenarios` — 36, `reviews` — 5, `external_consented` — 2; `public=true` — 68 записей, `public=false` — 24. `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train — 90 записей / 20 документов (66 `public=true` + 24 `public=false`, включая приватный `scenario-004` и `external_consented`), val — 2 записи / 1 документ (`scenarios/in_yan_redaktsiya_scena_1_clean`, `public=true`). Для публичного адаптера train фильтровать по `public=true` (66 записей / 18 документов). Обучение не запускалось.
+37. Локальный эксперимент на полном датасете (`adapters/local_v1`, только локально, не для публикации): создано отдельное разбиение `data/processed/sft/local_train.jsonl` (84 записи / 17 документов, включая приватные) и `local_val.jsonl` (8 записей / 4 документа, включая 2 приватные записи), seed 42, `--group-key group_key`, `--eval-count 4`; `train.jsonl`/`val.jsonl` для публичной ветки не менялись. Запуск: 3 эпохи, 33 шага, `max_length=768`, LoRA r=16/alpha=32/dropout=0.05, 4-bit, `paged_adamw_8bit`, lr 2e-4 constant. Train loss 2.6376 → 1.7458 (средний train_loss 2.1400), train_runtime 685.3 с (~11.4 мин), полный прогон с финальной валидацией 693.9 с; peak VRAM 2.62 ГБ allocated, занято ~3.98 ГБ. Валидация по эпохам: 1 — eval_loss 2.4019 / tok_acc 0.4973; 2 — 2.3915 / 0.5011; 3 — 2.4391 / 0.4966; выбран `checkpoint-22`, финальный eval 2.3915 / 0.5011. Сохранены `adapters/local_v1/checkpoint-11`, `checkpoint-22`, `checkpoint-33`, адаптер, `eval_metrics.json`, `training_summary.json`; метрики — `train_metrics_local_v1.jsonl` (40 записей), лог — `train_local_v1.log`. Адаптер содержит приватные данные, не публиковать; golden-промпты — в локальном `data/journal/local_golden_prompts.md`. Первый фоновый запуск оборвался до первого шага из-за `Shell.NotFoundError`; перезапуск прошёл штатно.
 
 ## 5. Текущие артефакты
 
@@ -108,6 +109,8 @@
 | `data/processed/reviews/stalker_esse_clean.txt` | Публичное эссе о фильме «Сталкер» (локально; оригинал в `data/raw/reviews/`) |
 | `data/processed/sft/all.jsonl` | 92 SFT-примера по 21 документу (локально) |
 | `data/processed/sft/train.jsonl`, `val.jsonl` | Разбиение по `group_key`: 90 записей / 20 документов в train, 2 записи / 1 документ в val (локально) |
+| `data/processed/sft/local_train.jsonl`, `local_val.jsonl` | Локальное разбиение для `local_v1`: 84 записи / 17 документов в train, 8 записей / 4 документа в val (локально) |
+| `adapters/local_v1/`, `train_metrics_local_v1.jsonl`, `train_local_v1.log` | Локальный адаптер (3 эпохи, с приватными данными), метрики и лог прогона; не публиковать |
 | `docs/` | Документация проекта |
 
 ## 6. Результаты обучений
@@ -181,6 +184,21 @@
 - сохранены `adapters/baseline_v1/checkpoint-4`, адаптер, `eval_metrics.json`, `training_summary.json`
 - лосс считается по всей последовательности chat template (инструкция + ответ + служебные токены); маскирование ответа не включено. В train инструкция занимает 20 токенов, ответ — 163–699 токенов (~96% содержательных токенов)
 
+### Локальный эксперимент `adapters/local_v1` (768, 3 эпохи)
+
+- train: 84 записи / 17 документов, val: 8 записей / 4 документа (отдельное локальное разбиение `local_train.jsonl` / `local_val.jsonl`; полный датасет, включая приватные материалы)
+- 33 шага оптимизатора (11 шагов × 3 эпохи), batch 1 × grad accum 8, `max_length=768`
+- train loss: 2.6376 (шаг 1) → 1.7458 (шаг 33); средний `train_loss` 2.1400; token accuracy на последнем шаге 0.6281
+- валидация: эпоха 1 — eval_loss 2.4019 / tok_acc 0.4973; эпоха 2 — 2.3915 / 0.5011; эпоха 3 — 2.4391 / 0.4966
+- лучший `checkpoint-22`; после загрузки лучшей модели финальный eval_loss 2.3915, eval token accuracy 0.5011
+- train_runtime 685.3 с; полный прогон с финальной валидацией 693.9 с (~11.6 мин)
+- peak VRAM 2.62 ГБ allocated, занято на GPU ~3.98 ГБ
+- сохранены `adapters/local_v1/checkpoint-11`, `checkpoint-22`, `checkpoint-33`, адаптер, `eval_metrics.json`, `training_summary.json`
+- метрики: `train_metrics_local_v1.jsonl` (40 записей: 33 train, 4 eval, 3 checkpoint), лог: `train_local_v1.log`
+- адаптер обучался с приватными данными: только локальное использование, не публиковать и не загружать в HF
+- прямое сравнение с `baseline_v1` некорректно: другой train и другой val; для проверки качества — сравнение base vs adapter на локальных golden-промптах
+- первый фоновый запуск оборвался до первого шага (`Shell.NotFoundError`); перезапуск через `cmd` прошёл штатно
+
 ### `infer.py` (адаптер после 3 шагов, 6 промптов)
 
 - «Привет! Как дела?» — база дала несвязный ответ, адаптер — приветствие в стиле датасета.
@@ -225,7 +243,7 @@
 1. Собрать реальный датасет по плану `docs/DATASET_PLAN.md` (первый материал — рецензия пользователя уже сохранён и нарезан).
 2. Согласовать формат задач для `chunks_to_sft.py` (стиль/редактура/продолжение сцены) и собрать train/val по `group_key`.
 3. Сформировать первые обучающие примеры и проверить `completion_only_loss`.
-4. Обучить приватный адаптер на полном датасете с валидацией и чекпоинтами.
+4. Локальный адаптер `adapters/local_v1` обучен (3 эпохи); проверить его на golden-промптах и сохранить как локальную ветку.
 5. Проверить длину 768 на реальных сценах; при OOM — 512/384 или нарезка.
 6. Сравнить `completion_only_loss=True` и текущий формат по `eval_loss` и golden-промптам.
 7. Собрать публичное подмножество (статья + рецензии) и обучить публичный адаптер.
