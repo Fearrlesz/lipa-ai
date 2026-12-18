@@ -56,11 +56,20 @@ C:\ai-finetune\
 | `reviews` | твои рецензии | `data\processed\reviews\...` |
 | `scenarios` | сценарии и сцены | `data\processed\scenarios\...` |
 | `external_consented` | чужие тексты с согласия | `data\processed\external_consented\...` |
+| `book_drafts` | черновики книг и крупная проза (обычно чужие, с согласия, приватно) | `data\processed\book_drafts\...` |
 | `cinephilium` | материалы Cinephilium | `data\processed\cinephilium\...` |
 
 `<slug>` — короткое латинское имя файла без пробелов и без реальных имён. Например:
-`kak_proshel_den_studenta`, `taina_reki_suchzhou_clean`, `scena_01`.
+`kak_proshel_den_studenta`, `taina_reki_suchzhou_clean`, `scena_01`, `book_draft_01`.
 Лучше один раз придумать slug и использовать его во всех файлах этого документа.
+
+### Особенности черновика книги (`book_drafts`)
+
+- **Одна книга = один документ.** 10 страниц могут стать 8–12 фрагментами, но все они получают один `group_key` и при train/val уходят только в одну часть. Страницы и фрагменты — не отдельные документы.
+- **Публичность по умолчанию `public: false`.** Неопубликованный черновик — это чужая интеллектуальная собственность; без отдельного явного разрешения автора его нельзя публиковать, отдавать в датасет или публичный адаптер. Адаптер, обученный на таком тексте, тоже остаётся локальным (модель может запомнить фрагменты).
+- **Согласие нужно явное.** Знакомство — не согласие. Лучше письменное подтверждение (сообщение, письмо), где указано: кто автор, какой черновик, что разрешено только локальное обучение, публикация не разрешена. Подтверждение — в `data\consents\`.
+- **Имена:** вымышленные имена персонажей можно оставлять — это часть художественного текста. Реальные имена автора, знакомых, посвящения и благодарности нужно убрать или обезличить по согласованию с автором, если это не важно для обучения. В `data\replacements.md` попадают только реальные имена и личные данные, не персонажи.
+- **Пунктуация:** как и везде — авторская + минимальные технические исправления. Черновик не «выравниваем» под идеальный текст.
 
 ---
 
@@ -90,7 +99,7 @@ C:\ai-finetune\
 
 Перед добавлением текста ответь себе на три вопроса:
 
-1. **Что это за текст?** `reviews`, `scenarios`, `external_consented`, `cinephilium`.
+1. **Что это за текст?** `reviews`, `scenarios`, `external_consented`, `book_drafts`, `cinephilium`.
 2. **Можно ли его публиковать?** `public: true` — можно использовать в публичном адаптере/датасете. `public: false` — только локально, для приватного адаптера.
 3. **Есть ли согласие автора?** Для чужого текста — обязательно. Без согласия текст в обучение не берём.
 
@@ -229,11 +238,33 @@ C:\ai-finetune\data\processed\external_consented\kak_proshel_den_studenta_clean_
 - `title` — заголовок (может быть нейтральным);
 - `public` — `true` или `false` (обязательно решить осознанно);
 - `source` — откуда текст;
-- `type` — `reviews` / `scenarios` / `external_consented` / `cinephilium`.
+- `type` — `reviews` / `scenarios` / `external_consented` / `book_drafts` / `cinephilium`.
 
 Что полезно, но скрипты сейчас не читают: `author`, `document_id`, `punctuation`, `anonymized`. Это заметки для человека.
 
 Почему: `prepare_texts.py` берёт `title`, `public`, `author` и переносит их во фрагменты. А `public` потом нужен, чтобы не смешать приватное с публичным при сборке публичного адаптера/датасета.
+
+#### Пример для черновика книги (`book_drafts`)
+
+```text
+data\raw\book_drafts\book_draft_01_raw.txt
+data\processed\book_drafts\book_draft_01_clean.txt
+data\processed\book_drafts\book_draft_01_clean_meta.json
+data\edits\book_drafts\book_draft_01_edits.md
+```
+
+```json
+{
+  "title": "Рабочее название (или нейтральное)",
+  "author": "<псевдоним или роль по согласованию>",
+  "public": false,
+  "source": "Черновик книги, передан автором с согласия",
+  "type": "book_drafts",
+  "document_id": "book-001",
+  "punctuation": "authorial_minimal_fixes",
+  "anonymized": true
+}
+```
 
 ---
 
@@ -431,7 +462,7 @@ git push origin main
 
 ## 5. Чек-лист для каждого нового текста
 
-- [ ] Выбран тип: `reviews` / `scenarios` / `external_consented` / `cinephilium`.
+- [ ] Выбран тип: `reviews` / `scenarios` / `external_consented` / `book_drafts` / `cinephilium`.
 - [ ] Придуман slug без реальных имён.
 - [ ] Оригинал сохранён в `data\raw\<тип>\<slug>_raw.txt` и не редактируется.
 - [ ] Чистовик сохранён в `data\processed\<тип>\<slug>_clean.txt` в UTF-8.
