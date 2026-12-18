@@ -1,7 +1,7 @@
 # Журнал проекта «Липа» / модель «Лепесток»
 
-Дата обновления: 2026-12-18
-Статус: локальный QLoRA-пайплайн работает; идёт подготовка к реальному датасету и репозиторию `lipa-ai`.
+Дата обновления: 2026-12-19
+Статус: локальный QLoRA-пайплайн работает; датасет дополнен, публичный адаптер пока не обучен.
 
 ## 1. Цель
 
@@ -77,6 +77,7 @@
 37. Локальный эксперимент на полном датасете (`adapters/local_v1`, только локально, не для публикации): создано отдельное разбиение `data/processed/sft/local_train.jsonl` (84 записи / 17 документов, включая приватные) и `local_val.jsonl` (8 записей / 4 документа, включая 2 приватные записи), seed 42, `--group-key group_key`, `--eval-count 4`; `train.jsonl`/`val.jsonl` для публичной ветки не менялись. Запуск: 3 эпохи, 33 шага, `max_length=768`, LoRA r=16/alpha=32/dropout=0.05, 4-bit, `paged_adamw_8bit`, lr 2e-4 constant. Train loss 2.6376 → 1.7458 (средний train_loss 2.1400), train_runtime 685.3 с (~11.4 мин), полный прогон с финальной валидацией 693.9 с; peak VRAM 2.62 ГБ allocated, занято ~3.98 ГБ. Валидация по эпохам: 1 — eval_loss 2.4019 / tok_acc 0.4973; 2 — 2.3915 / 0.5011; 3 — 2.4391 / 0.4966; выбран `checkpoint-22`, финальный eval 2.3915 / 0.5011. Сохранены `adapters/local_v1/checkpoint-11`, `checkpoint-22`, `checkpoint-33`, адаптер, `eval_metrics.json`, `training_summary.json`; метрики — `train_metrics_local_v1.jsonl` (40 записей), лог — `train_local_v1.log`. Адаптер содержит приватные данные, не публиковать; golden-промпты — в локальном `data/journal/local_golden_prompts.md`. Первый фоновый запуск оборвался до первого шага из-за `Shell.NotFoundError`; перезапуск прошёл штатно.
 38. Добавлен приватный авторский текст типа `books` (`book-001`, `public=false`): оригинал, чистовик, метаданные и журнал правок — локально в `data/`; содержимое и название не раскрываются. Объём: 26 664 символа, 9546 токенов, 16 фрагментов `<=700` токенов (токены фрагментов 376–700), 16 SFT-примеров (427–751 токен после chat template); склейка фрагментов без пробелов совпадает с чистовиком. Правки только технические: сняты жёсткие переносы строк, восстановлены абзацы, сохранены авторские написания и пунктуация. После пересборки `all.jsonl` — 108 примеров / 22 документа (`books` 16, `cinephilium` 49, `scenarios` 36, `reviews` 5, `external_consented` 2; `public=true` 68, `public=false` 40); `train.jsonl` — 103 записи / 21 документ, `val.jsonl` — 5 записей / 1 документ (`scenario-003`). `local_train.jsonl`/`local_val.jsonl` из эксперимента `local_v1` не менялись.
 39. Сравнение base vs `adapters/local_v1` на 12 golden-промптах (`infer.py --max-new-tokens 180`, `infer_local_v1.log`, 1039 с): адаптер перенял стиль корпуса, но инструкции соблюдает хуже базы; на части промптов — дегенеративные повторы и уход от темы. Вывод: `local_v1` — диагностический прогон, не рабочий помощник; следующие шаги — assistant-only loss, балансировка датасета, проверка чекпоинтов эпох 1–2, добавление инструкционных примеров.
+40. Добавлены 17 собственных рецензий на музыку (тип `music_reviews`, документы `music_review-001` … `music_review-017`, `public=false` по умолчанию: публикация автором не подтверждалась; согласие третьих лиц не требуется). Оригиналы — `data/raw/music_reviews/`, чистовики и метаданные — `data/processed/music_reviews/`, журналы правок — `data/edits/music_reviews/`. Тексты присланы одной вставкой и разделены по заголовкам; два эпиграфа отнесены к следующим за ними рецензиям. Техническая чистка: удалены декоративные разделители из подчёркиваний/длинных тире, хвостовые пробелы и лишние пустые строки; авторские формулировки, опечатки, цензурированные замены, эмодзи, латиница и пунктуация сохранены. Итого: 17 документов, 55 394 символа (348 абзацев), 41 фрагмент `<=700` токенов (21 050 токенов по фрагментам, 26–700 на фрагмент). `chunks_to_sft.py` пересобрал `all.jsonl`: 149 примеров, 39 документов, 77–751 токен после chat template (лимит 768), дублей assistant-текстов нет; `music_reviews` — 41 пример; типы: `cinephilium` 49, `scenarios` 36, `music_reviews` 41, `reviews` 5, `books` 16, `external_consented` 2; `public=true` 68, `public=false` 81. `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train — 147 записей / 38 документов (68 `public=true` + 79 `public=false`), val — 2 записи / 1 документ (`music_reviews`, `public=false`). `local_train.jsonl`/`local_val.jsonl` не менялись. Обучение не запускалось.
 
 ## 5. Текущие артефакты
 
@@ -109,8 +110,9 @@
 | `data/processed/scenarios/in_yan_redaktsiya_scena_1_clean.txt`, `in_yan_redaktsiya_scena_2_clean.txt` | Публичные сцена 1 и сцена 2 «Инь-Ян» в редакции (локально; оригиналы в `data/raw/scenarios/`) |
 | `data/processed/cinephilium/chto_ya_nashel_v_baze_clean.txt` | Публичная статья Cinephilium (локально; оригинал в `data/raw/cinephilium/`) |
 | `data/processed/reviews/stalker_esse_clean.txt` | Публичное эссе о фильме «Сталкер» (локально; оригинал в `data/raw/reviews/`) |
-| `data/processed/sft/all.jsonl` | 108 SFT-примеров по 22 документам (локально) |
-| `data/processed/sft/train.jsonl`, `val.jsonl` | Разбиение по `group_key`: 103 записи / 21 документ в train, 5 записей / 1 документ в val (локально) |
+| `data/processed/music_reviews/` | 17 локальных документов типа `music_reviews` (`public=false`); оригиналы в `data/raw/music_reviews/` (локально) |
+| `data/processed/sft/all.jsonl` | 149 SFT-примеров по 39 документам (локально) |
+| `data/processed/sft/train.jsonl`, `val.jsonl` | Разбиение по `group_key`: 147 записей / 38 документов в train, 2 записи / 1 документ в val (`music_reviews`, `public=false`) (локально) |
 | `data/processed/sft/local_train.jsonl`, `local_val.jsonl` | Локальное разбиение для `local_v1`: 84 записи / 17 документов в train, 8 записей / 4 документа в val (локально) |
 | `adapters/local_v1/`, `train_metrics_local_v1.jsonl`, `train_local_v1.log` | Локальный адаптер (3 эпохи, с приватными данными), метрики и лог прогона; не публиковать |
 | `docs/` | Документация проекта |

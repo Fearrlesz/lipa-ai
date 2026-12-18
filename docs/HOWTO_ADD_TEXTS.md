@@ -54,7 +54,8 @@ C:\ai-finetune\
 
 | Тип | Что это | Пример пути |
 |---|---|---|
-| `reviews` | твои рецензии | `data\processed\reviews\...` |
+| `reviews` | твои рецензии (кино и др.) | `data\processed\reviews\...` |
+| `music_reviews` | твои рецензии на музыку | `data\processed\music_reviews\...` |
 | `books` | книги, повести, рассказы | `data\processed\books\...` |
 | `scenarios` | сценарии и сцены | `data\processed\scenarios\...` |
 | `external_consented` | чужие тексты с согласия | `data\processed\external_consented\...` |
@@ -92,7 +93,7 @@ C:\ai-finetune\
 
 Перед добавлением текста ответь себе на три вопроса:
 
-1. **Что это за текст?** `reviews`, `books`, `scenarios`, `external_consented`, `cinephilium`.
+1. **Что это за текст?** `reviews`, `music_reviews`, `books`, `scenarios`, `external_consented`, `cinephilium`.
 2. **Можно ли его публиковать?** `public: true` — можно использовать в публичном адаптере/датасете. `public: false` — только локально, для приватного адаптера.
 3. **Есть ли согласие автора?** Для чужого текста — обязательно. Без согласия текст в обучение не берём.
 
@@ -231,7 +232,7 @@ C:\ai-finetune\data\processed\external_consented\kak_proshel_den_studenta_clean_
 - `title` — заголовок (может быть нейтральным);
 - `public` — `true` или `false` (обязательно решить осознанно);
 - `source` — откуда текст;
-- `type` — `reviews` / `books` / `scenarios` / `external_consented` / `cinephilium`.
+- `type` — `reviews` / `music_reviews` / `books` / `scenarios` / `external_consented` / `cinephilium`.
 
 Что полезно, но скрипты сейчас не читают: `author`, `document_id`, `punctuation`, `anonymized`. Это заметки для человека.
 
@@ -441,7 +442,7 @@ git push origin main
 
 ## 5. Чек-лист для каждого нового текста
 
-- [ ] Выбран тип: `reviews` / `books` / `scenarios` / `external_consented` / `cinephilium`.
+- [ ] Выбран тип: `reviews` / `music_reviews` / `books` / `scenarios` / `external_consented` / `cinephilium`.
 - [ ] Придуман slug без реальных имён.
 - [ ] Оригинал сохранён в `data\raw\<тип>\<slug>_raw.txt` и не редактируется.
 - [ ] Чистовик сохранён в `data\processed\<тип>\<slug>_clean.txt` в UTF-8.
