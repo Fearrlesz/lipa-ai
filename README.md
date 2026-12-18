@@ -1,0 +1,256 @@
+# Липа AI / Лепесток — QLoRA-дообучение Qwen2.5-1.5B-Instruct
+
+Локальное окружение для дообучения `Qwen/Qwen2.5-1.5B-Instruct` на RTX 3050 Laptop 6 ГБ VRAM.
+Проект: журнал/исследование **«Липа»**, модель — **«Лепесток»**, репозиторий с кодом — **`lipa-ai`**.
+
+> Важно: сценарии, присланный текст и приватные данные остаются локально и не публикуются.
+> Публичный адаптер (если будет) обучается только на разрешённых к публикации данных.
+> Лицензия пока не выбрана.
+
+Документация:
+
+- [`docs/PROJECT_LOG.md`](docs/PROJECT_LOG.md) — журнал проекта, результаты и следующие шаги
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) — журнал решений (ADR)
+- [`docs/DATASET_PLAN.md`](docs/DATASET_PLAN.md) — план датасета и разбиения
+- [`docs/TG_CHANNEL.md`](docs/TG_CHANNEL.md) — план и черновики постов для Telegram
+- [`docs/PUBLICATION_CHECKLIST.md`](docs/PUBLICATION_CHECKLIST.md) — чек-лист публикации
+
+## Быстрый старт
+
+### 1) Активация окружения (PowerShell)
+
+```powershell
+Set-Location "C:\ai-finetune"
+.\.venv\Scripts\Activate.ps1
+```
+
+Если PowerShell блокирует запуск скриптов (ExecutionPolicy), включите Bypass **только для текущей сессии**:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+Или запускайте без активации, напрямую через интерпретатор venv:
+
+```powershell
+C:\ai-finetune\.venv\Scripts\python.exe train.py
+```
+
+### 2) Сухой прогон (1 шаг, длина 768)
+
+```powershell
+.\.venv\Scripts\python.exe train.py --max-steps 1
+```
+
+По умолчанию `--max-length 768`.
+
+### 3) Полное демо-обучение
+
+```powershell
+.\.venv\Scripts\python.exe train.py
+.\.venv\Scripts\python.exe train.py --epochs 3
+```
+
+`data.jsonl` — 20 демо-диалогов. Текущий `my_lora_adapter` обучен на 3 эпохи (9 шагов).
+
+### 4) Обучение с валидацией и чекпоинтами
+
+Сначала разбейте данные на train/val (по целым записям или группам):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\split_dataset.py --input data.jsonl `
+  --train-out data_train.jsonl --eval-out data_val.jsonl --eval-count 4 --seed 42
+```
+
+Затем запуск:
+
+```powershell
+.\.venv\Scripts\python.exe train.py `
+  --data-file data_train.jsonl `
+  --eval-file data_val.jsonl `
+  --epochs 3 `
+  --eval-steps 20 `
+  --save-steps 20 `
+  --save-total-limit 3 `
+  --early-stopping-patience 2 `
+  --max-length 768
+```
+
+Если `--eval-steps` и `--save-steps` не заданы (0), валидация и чекпоинты выполняются раз в эпоху.
+При `--eval-file` автоматически включаются:
+
+- `load_best_model_at_end=True`
+- `metric_for_best_model="eval_loss"` (`greater_is_better=False`)
+- сохранение лучшего адаптера в конце
+- `eval_metrics.json` и `training_summary.json` в `--output-dir`
+
+Чекпоинты лежат в `--output-dir` (`checkpoint-N`). Продолжить обучение:
+
+```powershell
+.\.venv\Scripts\python.exe train.py `
+  --data-file data_train.jsonl --eval-file data_val.jsonl `
+  --resume-from-checkpoint C:\ai-finetune\my_lora_adapter\checkpoint-20
+```
+
+### 5) Наблюдение за обучением в реальном времени
+
+Окно 1 — запуск обучения:
+
+```powershell
+Set-Location C:\ai-finetune
+.\.venv\Scripts\Activate.ps1
+python train.py --data-file data_train.jsonl --eval-file data_val.jsonl --epochs 3 --eval-steps 20 --save-steps 20
+```
+
+Окно 2 — живой монитор GPU и метрик (обновление каждые ~1.5 с):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\ai-finetune\monitor.ps1
+```
+
+Монитор печатает:
+
+- строки обучения: `loss`, `grad_norm`, `lr`, `tok_acc`, VRAM;
+- строки валидации: `eval_loss`, `eval_tok_acc`;
+- события сохранения чекпоинтов;
+- загрузку GPU/VRAM/температуру/мощность из `nvidia-smi`.
+
+Если в окне монитора кракозябры — выполните `chcp 65001` перед запуском.
+Полный лог можно сохранять: `python train.py ... 2>&1 | Tee-Object -FilePath train_live.log`.
+
+### 6) Проверка адаптера: `infer.py`
+
+Сравнивает ответы базовой Qwen2.5-1.5B-Instruct (4-bit) и модели с LoRA-адаптером:
+
+```powershell
+.\.venv\Scripts\python.exe infer.py
+.\.venv\Scripts\python.exe infer.py --prompt "Привет! Как дела?" --prompt "Что такое список в Python?"
+.\.venv\Scripts\python.exe infer.py --max-new-tokens 256 --do-sample
+```
+
+По умолчанию вывод жадный; `--do-sample` включает temperature=0.7/top_p=0.9.
+Результат последнего запуска сохраняется в `infer_last.log`.
+
+### 7) Если не хватает VRAM (OOM)
+
+```powershell
+# закройте лишние браузеры/тяжёлые приложения (они держат ~1.5 ГБ VRAM)
+nvidia-smi
+.\.venv\Scripts\python.exe train.py --max-steps 1 --max-length 512
+.\.venv\Scripts\python.exe train.py --max-steps 1 --max-length 384
+.\.venv\Scripts\python.exe train.py --max-steps 1 --max-length 256
+```
+
+Smoke-тест на `--max-length 768` прошёл: peak 1.98 ГБ allocated, 3.22 ГБ занято на GPU.
+
+## Что делает `train.py`
+
+- `MODEL_ID` по умолчанию `Qwen/Qwen2.5-1.5B-Instruct`; можно переопределить `--model-id`.
+- `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` — уменьшение фрагментации VRAM.
+- `USE_HUB_KERNELS=0` + `use_kernels=False` — отключает автозагрузку liger-kernels (на Windows нет `triton`).
+- `BitsAndBytesConfig`: `load_in_4bit=True`, `nf4`, `double_quant=True`, `compute_dtype=float16`.
+- `prepare_model_for_kbit_training` + `model.config.use_cache = False`.
+- `LoraConfig`: `r=16`, `alpha=32`, `dropout=0.05`, target modules:
+  `q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj`.
+- `SFTConfig`/`SFTTrainer`: `batch_size=1`, `gradient_accumulation_steps=8`,
+  gradient/activation checkpointing, `optim="paged_adamw_8bit"`, `max_length=768` по умолчанию,
+  `fp16=True`, `bf16=False`, `use_cache=False`, `report_to="none"`, `seed=42`.
+- `--data-file` — JSONL с `{"messages":[...]}`; `--eval-file` — валидация.
+- Адаптер сохраняется в `C:\ai-finetune\my_lora_adapter` (там же токенизатор).
+- `LiveMetricsCallback` печатает метрики в консоль и пишет `train_metrics.jsonl`.
+  Поля обучения: `phase, step, total_steps, epoch, loss, grad_norm, lr, token_accuracy,
+  num_tokens, vram_alloc_gb, vram_peak_gb, vram_used_gb, step_time_sec, elapsed_sec`.
+  Для валидации: `phase="eval"`, `eval_loss`, `eval_token_accuracy`.
+  Для чекпоинтов: `event="checkpoint"`, `checkpoint`.
+- `monitor.ps1` — отдельное окно с `nvidia-smi` + хвост `train_metrics.jsonl`.
+- `infer.py` загружает базу в 4-bit, подключает адаптер через `PeftModel` и сравнивает
+  ответы с `model.disable_adapter()` (база) и с адаптером.
+
+## Текущие результаты (демо)
+
+- 20 примеров, 3 эпохи = 9 шагов: loss `3.1327 → 0.6892` (шаг 8) → `0.7672` (шаг 9),
+  token accuracy до `0.8471`.
+- VRAM: peak `2.0 ГБ` allocated, занято на GPU `~4.4–5.1 ГБ` (с браузерами).
+- `max_length=512` для этого прогона; `768` проверено отдельным smoke-тестом с eval:
+  train loss `3.2144`, eval loss `2.5014`, eval token accuracy `0.6138`,
+  peak `1.98 ГБ` allocated.
+- Resume с `checkpoint-1` проверен: продолжение до 2 шагов, `eval_loss=1.9772`,
+  `eval_token_accuracy=0.6577`, чекпоинт `checkpoint-2` сохранён.
+- Обычный путь без eval на 768 проверен: 1 шаг, loss `3.1327`, peak `1.98 ГБ` allocated.
+- `infer.py`: адаптер подключается и меняет стиль/язык ответов; на 20 примерах это
+  в основном подстройка стиля, а не содержательное обучение.
+
+## Использование адаптера после обучения
+
+```python
+import torch
+from peft import PeftModel
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+base = "Qwen/Qwen2.5-1.5B-Instruct"
+adapter = r"C:\ai-finetune\my_lora_adapter"
+
+tokenizer = AutoTokenizer.from_pretrained(adapter)
+model = AutoModelForCausalLM.from_pretrained(
+    base, torch_dtype=torch.float16, device_map={"": 0}, use_kernels=False
+)
+model = PeftModel.from_pretrained(model, adapter)
+
+messages = [{"role": "user", "content": "Привет! Как дела?"}]
+inputs = tokenizer.apply_chat_template(
+    messages, add_generation_prompt=True, return_tensors="pt"
+).to(model.device)
+out = model.generate(inputs, max_new_tokens=128, do_sample=True, temperature=0.7)
+print(tokenizer.decode(out[0][inputs.shape[1]:], skip_special_tokens=True))
+```
+
+## Пересоздание окружения с нуля
+
+```powershell
+winget install --id Python.Python.3.11 -e --scope user --accept-source-agreements --accept-package-agreements
+New-Item -ItemType Directory -Path C:\ai-finetune -Force | Out-Null
+Set-Location C:\ai-finetune
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
+.\.venv\Scripts\python.exe -m pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124
+.\.venv\Scripts\python.exe -m pip install transformers datasets peft accelerate bitsandbytes trl sentencepiece protobuf
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Проверка:
+
+```powershell
+.\.venv\Scripts\python.exe -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+.\.venv\Scripts\python.exe -c "import transformers, peft, bitsandbytes, trl, datasets; print('imports ok', bitsandbytes.__version__)"
+```
+
+## Диагностика проблем
+
+- **`ModuleNotFoundError: No module named 'triton'`** — это не bitsandbytes.
+  В transformers 5.x автоподгрузка hub-kernels (liger-kernels) требует triton.
+  В `train.py` уже выключено: `USE_HUB_KERNELS=0` + `use_kernels=False`.
+  Если запускаете свой скрипт — задайте `$env:USE_HUB_KERNELS="0"` до запуска.
+- **`expandable_segments not supported on this platform`** — безобидное предупреждение
+  PyTorch на Windows; на работу не влияет.
+- **CUDA out of memory** — закройте браузеры (проверьте `nvidia-smi`), используйте
+  `--max-length 512/384/256`, не запускайте другие GPU-приложения.
+- **Ошибки bitsandbytes (DLL / `bitsandbytes` cuda)** — проверьте:
+  `.\.venv\Scripts\python.exe -c "import bitsandbytes as bnb; print(bnb.__version__)"`
+  и наличие `*.dll` в `C:\ai-finetune\.venv\Lib\site-packages\bitsandbytes\`.
+  При необходимости переустановите: `.\.venv\Scripts\python.exe -m pip install --force-reinstall bitsandbytes==0.51.0`.
+- **Кракозябры/UnicodeEncodeError в логах** — скрипт сам переключает stdout на UTF-8;
+  при ручном запуске можно задать `$env:PYTHONUTF8="1"`.
+- **Долгая загрузка модели** — первый запуск скачивает ~3 ГБ в `~/.cache/huggingface`.
+
+## Заметки для Qwen2.5-3B (позже)
+
+Для 3B в 4-bit веса занимают ~2 ГБ VRAM; на 6 ГБ реально с `batch_size=1`,
+`gradient_accumulation_steps=8` и `--max-length 256–384`. Используйте `--model-id`,
+следите за свободной VRAM (`nvidia-smi`) и при OOM уменьшайте длину.
+
+## Публикация
+
+- GitHub `lipa-ai`: только код и документация, без данных, весов, логов и `.venv`.
+- HF: публичный адаптер (если будет) и model card; датасет — только статья/свои рецензии и только по решению.
+- Перед публикацией — чек-лист `docs/PUBLICATION_CHECKLIST.md`.

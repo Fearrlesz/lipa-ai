@@ -1,0 +1,33 @@
+# Виртуальное окружение и кэши
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Логи и динамические метрики
+*.log
+train_metrics.jsonl
+*_metrics.jsonl
+
+# Секреты и локальные настройки
+.env
+.env.*
+*.secret
+
+# Данные: приватные и сырые выгрузки не коммитим
+data/
+data_private/
+data/raw/
+data/private/
+
+# Адаптеры, чекпоинты и веса
+my_lora_adapter*/
+checkpoint-*/
+_smoke_*/
+*.safetensors
+*.pt
+*.pth
+
+# Прочее
+.DS_Store
+Thumbs.db
