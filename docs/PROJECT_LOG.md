@@ -65,6 +65,8 @@
 25. Добавлен `scripts/inspect_data.py` — локальный просмотр внутренностей пайплайна: список записей без текста (`--list`), запись целиком (`--record N`), таблица токенов Qwen (`--tokens`), отрендеренный chat template и токены по ролям (`--render-chat`), токены всего чата (`--tokens --full-chat`), вывод в UTF-8-файл (`--out`). Добавлена инструкция `docs/INSPECT_DATA.md` (где лежат raw/clean/chunks/SFT/метрики и как их смотреть), ссылки из `README.md` и `docs/HOWTO_ADD_TEXTS.md`. Приватные тексты остаются в `data/`.
 26. Добавлена авторская публичная статья для Cinephilium «Что я нашёл в собственной базе за четыре месяца» (`cinephilium/chto_ya_nashel_v_baze`, документ `cinephilium-001`, `public=true`): оригинал — `data/raw/cinephilium/chto_ya_nashel_v_baze_raw.txt`, чистовик — `data/processed/cinephilium/chto_ya_nashel_v_baze_clean.txt`, метаданные — `..._clean_meta.json`, журнал правок — `data/edits/cinephilium/chto_ya_nashel_v_baze_edits.md`. Снята Markdown-разметка (заголовочные `#`, `**`/`*`, обратные кавычки, `---`, служебные строки выравнивания таблиц); слова, числа, таблицы и пунктуация сохранены. Нарезка: 23945 символов, 9299 токенов, 16 фрагментов (макс. 696). `chunks_to_sft.py` пересобрал `all.jsonl`: 27 примеров, 4 документа, 420–747 токенов на пример (лимит 768); `cinephilium`: 16 примеров, `group_key=cinephilium/chto_ya_nashel_v_baze_clean`. `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train — 25 записей / 3 документа (`cinephilium` + `external_consented` + `scenarios`), val — 2 записи / 1 документ (`reviews`). Текст содержит псевдонимы пользователей и агрегированную статистику (без email/IP); обучение не запускалось.
 27. Добавлено авторское публичное эссе/рецензия о фильме «Сталкер» (`reviews/stalker_esse`, документ `review-002`, `public=true`): оригинал — `data/raw/reviews/stalker_esse_raw.txt`, чистовик — `data/processed/reviews/stalker_esse_clean.txt`, метаданные — `..._clean_meta.json`, журнал правок — `data/edits/reviews/stalker_esse_edits.md`. Убраны только UI-строки «Сталкер: —» и «05.»; заголовок-предупреждение о спойлерах, авторская пунктуация, строчные буквы и намеренно спорная трактовка сохранены. Нарезка: 4501 символ, 1533 токена, 3 фрагмента (макс. 699). `chunks_to_sft.py` пересобрал `all.jsonl`: 30 примеров, 5 документов, 214–750 токенов на пример (лимит 768); `reviews`: 5 примеров (3 — «Сталкер», 2 — «Тайна реки Сучжоу»), `group_key=reviews/stalker_esse_clean`. `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train — 28 записей / 4 документа (`cinephilium` + `external_consented` + `scenarios` + «Сталкер»), val — 2 записи / 1 документ (`reviews/taina_reki_suchzhou_clean`). Обучение не запускалось.
+28. Запущен промежуточный baseline `adapters/baseline_v1` на `train.jsonl` (28 примеров / 4 документа) и `val.jsonl` (2 примера / 1 документ): 1 эпоха, 4 шага оптимизатора, `max_length=768`. Train loss: 2.7599 → 2.5964 → 2.3956 → 2.4882; eval_loss 2.6177, eval token accuracy 0.4701; peak VRAM 2.61 ГБ allocated, занято на GPU ~4.13 ГБ; время обучения 198.7 с. Сохранены `adapters/baseline_v1/checkpoint-4`, адаптер и `training_summary.json` (локально, `adapters/` в git не попадает). Лосс считается по всей последовательности chat template (инструкция + ответ + служебные токены), маскирование инструкции не включено: в train инструкция занимает 20 токенов, ответ — 163–699 токенов (~96% содержательных токенов). Сэмплы вывода для проверки сохранены локально в `adapters/baseline_v1/preview_prompt1.txt`.
+29. Добавлен `chat.py` — интерактивный чат с базой Qwen2.5-1.5B-Instruct (4-bit) и LoRA-адаптером: потоковый вывод, история в памяти, `/clear`, `/help`, `/exit`, обрезка контекста, опции `--adapter`, `--max-new-tokens`, `--max-context-tokens`, `--temperature`, `--top-p`, `--greedy`, `--no-stream`, `--system`. По умолчанию используется `adapters/baseline_v1`. Добавлена инструкция в `README.md` (раздел 7), `.gitignore` дополнен `*_metrics*.jsonl`. Smoke-тест `chat.py` на `baseline_v1` (стриминг и `--no-stream`) прошёл с кодом 0.
 
 ## 5. Текущие артефакты
 
@@ -72,6 +74,7 @@
 |---|---|
 | `train.py` | QLoRA-обучение, live-метрики, eval, чекпоинты, resume |
 | `infer.py` | Сравнение base vs adapter на промптах |
+| `chat.py` | Интерактивный чат с адаптером (потоковый вывод, история в памяти) |
 | `monitor.ps1` | Живой монитор GPU + `train_metrics.jsonl` (обучение, валидация, чекпоинты) |
 | `scripts/split_dataset.py` | Разбиение JSONL на train/val по записям или группам |
 | `scripts/prepare_texts.py` | Подсчёт токенов и нарезка очищенных текстов на фрагменты JSONL |
@@ -158,6 +161,17 @@
 - loss 2.8846, grad_norm 1.8509, token accuracy 0.4346
 - peak VRAM 2.48 ГБ allocated, занято на GPU 3.89 ГБ
 - `train.py` принимает формат после `chunks_to_sft.py`
+
+### Промежуточный baseline `adapters/baseline_v1` (768, 1 эпоха)
+
+- train: 28 примеров / 4 документа, val: 2 примера / 1 документ (разбиение по `group_key`)
+- 4 шага оптимизатора (batch 1 × grad accum 8), `max_length=768`
+- train loss: 2.7599 → 2.5964 → 2.3956 → 2.4882
+- eval loss 2.6177, eval token accuracy 0.4701
+- peak VRAM 2.61 ГБ allocated, занято на GPU ~4.13 ГБ
+- время обучения 198.7 с (~3 мин 20 с)
+- сохранены `adapters/baseline_v1/checkpoint-4`, адаптер, `eval_metrics.json`, `training_summary.json`
+- лосс считается по всей последовательности chat template (инструкция + ответ + служебные токены); маскирование ответа не включено. В train инструкция занимает 20 токенов, ответ — 163–699 токенов (~96% содержательных токенов)
 
 ### `infer.py` (адаптер после 3 шагов, 6 промптов)
 

@@ -67,6 +67,7 @@ lipa-ai/
 ├── requirements.txt
 ├── train.py
 ├── infer.py
+├── chat.py
 ├── monitor.ps1
 ├── .gitignore
 ├── scripts/
@@ -87,7 +88,7 @@ lipa-ai/
 Set-Location C:\ai-finetune
 git init
 git branch -M main
-git add README.md requirements.txt train.py infer.py monitor.ps1 scripts docs .gitignore
+git add README.md requirements.txt train.py infer.py chat.py monitor.ps1 scripts docs .gitignore
 git commit -m "Initial QLoRA scriptwriter assistant pipeline"
 # remote и push — после создания пустого репозитория lipa-ai на GitHub
 ```

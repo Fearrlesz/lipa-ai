@@ -8,6 +8,7 @@ __pycache__/
 *.log
 train_metrics.jsonl
 *_metrics.jsonl
+*_metrics*.jsonl
 
 # Секреты и локальные настройки
 .env

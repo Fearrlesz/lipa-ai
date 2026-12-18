@@ -198,7 +198,26 @@ powershell -ExecutionPolicy Bypass -File C:\ai-finetune\monitor.ps1
 По умолчанию вывод жадный; `--do-sample` включает temperature=0.7/top_p=0.9.
 Результат последнего запуска сохраняется в `infer_last.log`.
 
-### 7) Если не хватает VRAM (OOM)
+### 7) Интерактивный чат: `chat.py`
+
+Диалог с базовой Qwen2.5-1.5B-Instruct (4-bit) и LoRA-адаптером, история хранится в памяти:
+
+```powershell
+Set-Location C:\ai-finetune
+.\.venv\Scripts\python.exe -X utf8 chat.py --adapter .\adapters\baseline_v1
+```
+
+По умолчанию ответ печатается потоково, включено сэмплирование (`temperature=0.7`, `top_p=0.9`), лимит ответа — 192 токена, контекста — 2048 токенов. Полезные опции:
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 chat.py --max-new-tokens 256 --temperature 0.6
+.\.venv\Scripts\python.exe -X utf8 chat.py --greedy
+.\.venv\Scripts\python.exe -X utf8 chat.py --system "Ты — помощник сценариста проекта «Липа»."
+```
+
+Команды в чате: `/clear` (очистить историю), `/help`, `/exit` (или `/quit`). Путь к адаптеру можно сменить через `--adapter`; без него используется `adapters\baseline_v1`. История не сохраняется на диск.
+
+### 8) Если не хватает VRAM (OOM)
 
 ```powershell
 # закройте лишние браузеры/тяжёлые приложения (они держат ~1.5 ГБ VRAM)
@@ -232,6 +251,8 @@ Smoke-тест на `--max-length 768` прошёл: peak 1.98 ГБ allocated, 3
 - `monitor.ps1` — отдельное окно с `nvidia-smi` + хвост `train_metrics.jsonl`.
 - `infer.py` загружает базу в 4-bit, подключает адаптер через `PeftModel` и сравнивает
   ответы с `model.disable_adapter()` (база) и с адаптером.
+- `chat.py` — интерактивный чат с адаптером: потоковый вывод, история в памяти,
+  `/clear` и `/exit`, обрезка контекста, `--greedy` / `--system` / `--adapter`.
 
 ## Текущие результаты (демо)
 
