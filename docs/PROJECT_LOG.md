@@ -61,7 +61,7 @@
 21. Добавлена инструкция `docs/HOWTO_ADD_TEXTS.md` — полный цикл добавления текста (оригинал → чистовик → согласие → правки → meta → chunks → SFT → split → train → журналы). Созданы локальные шаблоны: `data/journal/PRIVATE_JOURNAL.md`, `data/replacements.md`, `data/edits/<тип>/`; папка `adapters/` добавлена в `.gitignore`. Обнаружены файлы `data/raw/external_consented/kak_proshel_den_studenta_raw.txt` и `data/processed/external_consented/kak_proshel_den_studenta_clean.txt`; они ещё не зарегистрированы (нет meta, согласия, журнала правок, нарезки).
 22. Внесена документация об изменениях в файлах, связанных с kak_proshel_den_studenta. Заменены реальное имя одного из студентов, некоторые опечатки, версия очищенна, для публичной публикации на момент 18/12/26 согласие не дано. 
 23. Подготовка к обучению (без запуска `train.py`): `prepare_texts.py --max-tokens 700` обработал 2 файла — 2575 токенов, 4 фрагмента (`external_consented`: 1351 токен / 2 фрагмента, макс. 694; `reviews`: 1224 токена / 2 фрагмента, макс. 635). `chunks_to_sft.py` собрал `data/processed/sft/all.jsonl`: 4 примера, 2 документа, 640–745 токенов на пример (лимит 768). `split_dataset.py --group-key group_key --eval-count 1 --seed 42` дал smoke-разбиение: train — 2 записи одного документа (`external_consented`), val — 2 записи одного документа (`reviews`). Для реального обучения 2 документов мало; обучение не запускалось по договорённости.
-24. Добавлен тип `book_drafts` для приватных черновиков книг и крупной прозы: созданы локальные папки `data/raw/book_drafts/`, `data/processed/book_drafts/`, `data/edits/book_drafts/`; в `docs/HOWTO_ADD_TEXTS.md` добавлены правила (одна книга — один документ/`group_key`, `public=false` по умолчанию, явное согласие, вымышленные имена персонажей можно оставлять, реальные имена и посвящения — обезличивать). Текст в проект ещё не добавлен.
+24. Добавлен собственный публичный сценарий YouTube-разбора «Разбор фильма „Догвилль“» (`scenarios/dogville_razbor`, документ `scenario-001`, `public=true`): оригинал — `data/raw/scenarios/dogville_razbor_raw.txt`, чистовик — `data/processed/scenarios/dogville_razbor_clean.txt`, метаданные — `..._clean_meta.json`, журнал правок — `data/edits/scenarios/dogville_razbor_edits.md`. В чистовике снята только Markdown-разметка, ремарки переведены в скобки; текст, лексика и пунктуация сохранены. Нарезка: 10219 символов, 3942 токена, 7 фрагментов (макс. 697). `chunks_to_sft.py` пересобрал `all.jsonl`: 11 примеров, 3 документа, 352–748 токенов на пример (лимит 768); `scenarios`: 7 примеров, `group_key=scenarios/dogville_razbor_clean`. `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train — 9 записей / 2 документа (`external_consented` + `scenarios`), val — 2 записи / 1 документ (`reviews`). Это smoke-разбиение; `train.py` не запускался.
 
 ## 5. Текущие артефакты
 
@@ -87,8 +87,9 @@
 | `_smoke_review_sft_768/` | Результат smoke-теста обучения на SFT-примерах рецензии |
 | `_smoke_review_sft_768.log` | Лог smoke-теста на SFT-примерах рецензии |
 | `docs/HOWTO_ADD_TEXTS.md` | Полный цикл добавления текстов, согласий, правок и журналов |
-| `data/processed/sft/all.jsonl` | 4 SFT-примера по 2 документам (локально) |
-| `data/processed/sft/train.jsonl`, `val.jsonl` | Smoke-разбиение по `group_key`: 1 документ в train, 1 в val |
+| `data/processed/scenarios/dogville_razbor_clean.txt` | Публичный сценарий разбора «Догвилль» (локально; оригинал в `data/raw/scenarios/`) |
+| `data/processed/sft/all.jsonl` | 11 SFT-примеров по 3 документам (локально) |
+| `data/processed/sft/train.jsonl`, `val.jsonl` | Smoke-разбиение по `group_key`: 9 записей / 2 документа в train, 2 записи / 1 документ в val |
 | `docs/` | Документация проекта |
 
 ## 6. Результаты обучений
