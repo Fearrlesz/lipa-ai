@@ -104,13 +104,15 @@ data/raw/external_consented/   # присланные тексты с согла
 data/raw/cinephilium/          # материалы Cinephilium
 data/processed/reviews/        # очищенные рецензии (.txt/.md)
 data/processed/scenarios/      # очищенные сценарии
+data/processed/external_consented/  # очищенные присланные тексты (с согласия)
 data/processed/chunks/         # нарезанные фрагменты JSONL (результат)
+data/consent.md                # локальные записи согласий (в git не попадает)
 ```
 
 Порядок:
 
 1. Сохраните текст в UTF-8 как `.txt`/`.md` в `data/processed/<тип>/` (например, `data/processed/reviews/taina_reki_suchzhou_clean.txt`).
-2. При желании положите рядом `<имя>_meta.json`: `{"title": "...", "public": true, "source": "..."}`.
+2. При желании положите рядом `<имя>_meta.json`: `{"title": "...", "public": true, "source": "..."}`. Для присланных чужих текстов по умолчанию `public: false`, а согласие фиксируйте в `data\consent.md`.
 3. Нарежьте на фрагменты:
 
 ```powershell

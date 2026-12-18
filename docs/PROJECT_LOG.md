@@ -57,6 +57,7 @@
 17. Добавлен `scripts/prepare_texts.py`: подсчёт токенов токенизатором Qwen и нарезка очищенных текстов на фрагменты JSONL `<= --max-tokens` (по умолчанию 700). Рецензия «Тайна реки Сучжоу»: 1224 токена, 2 фрагмента (635 и 589 токенов), результат в `data/processed/chunks/reviews/taina_reki_suchzhou_clean.jsonl`.
 18. Добавлен `scripts/chunks_to_sft.py`: упаковка фрагментов в `messages`-примеры, проверка длины после chat template (по умолчанию `<= 768` токенов), поле `group_key` для разбиения train/val по документам. Для рецензии получены 2 примера: 686 и 640 токенов (с инструкцией), `group_key=reviews/taina_reki_suchzhou_clean`; файл `data/processed/sft/reviews.jsonl`.
 19. Smoke-тест `train.py` на `data/processed/sft/reviews.jsonl`: 2 примера, 1 шаг оптимизатора, loss 2.8846, `grad_norm=1.8509`, `tok_acc=0.4346`, peak VRAM 2.48 ГБ allocated / 3.89 ГБ занято на GPU. Выход `_smoke_review_sft_768/`.
+20. Подготовлен приём следующего внешнего текста «Как прошёл день студента» (с согласия): создана папка `data/processed/external_consented/`, локальный шаблон согласия `data/consent.md`; `consent.md` добавлен в `.gitignore`. Текст ещё не получен; публичность (`public`) не определена — по умолчанию `false`.
 
 ## 5. Текущие артефакты
 

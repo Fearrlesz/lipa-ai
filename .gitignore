@@ -13,6 +13,7 @@ train_metrics.jsonl
 .env
 .env.*
 *.secret
+consent.md
 
 # Данные: приватные и сырые выгрузки не коммитим
 data/
