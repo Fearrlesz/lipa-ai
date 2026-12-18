@@ -23,6 +23,7 @@ data/private/
 
 # Адаптеры, чекпоинты и веса
 my_lora_adapter*/
+adapters/
 checkpoint-*/
 _smoke_*/
 *.safetensors

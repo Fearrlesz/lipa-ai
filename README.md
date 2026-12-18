@@ -10,6 +10,7 @@
 Документация:
 
 - [`docs/PROJECT_LOG.md`](docs/PROJECT_LOG.md) — журнал проекта, результаты и следующие шаги
+- [`docs/HOWTO_ADD_TEXTS.md`](docs/HOWTO_ADD_TEXTS.md) — полный цикл добавления текстов, согласий, правок и приватного журнала
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — журнал решений (ADR)
 - [`docs/DATASET_PLAN.md`](docs/DATASET_PLAN.md) — план датасета и разбиения
 - [`docs/TG_CHANNEL.md`](docs/TG_CHANNEL.md) — план и черновики постов для Telegram

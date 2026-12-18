@@ -58,6 +58,7 @@
 18. Добавлен `scripts/chunks_to_sft.py`: упаковка фрагментов в `messages`-примеры, проверка длины после chat template (по умолчанию `<= 768` токенов), поле `group_key` для разбиения train/val по документам. Для рецензии получены 2 примера: 686 и 640 токенов (с инструкцией), `group_key=reviews/taina_reki_suchzhou_clean`; файл `data/processed/sft/reviews.jsonl`.
 19. Smoke-тест `train.py` на `data/processed/sft/reviews.jsonl`: 2 примера, 1 шаг оптимизатора, loss 2.8846, `grad_norm=1.8509`, `tok_acc=0.4346`, peak VRAM 2.48 ГБ allocated / 3.89 ГБ занято на GPU. Выход `_smoke_review_sft_768/`.
 20. Подготовлен приём следующего внешнего текста «Как прошёл день студента» (с согласия): создана папка `data/processed/external_consented/`, локальный шаблон согласия `data/consent.md`; `consent.md` добавлен в `.gitignore`. Текст ещё не получен; публичность (`public`) не определена — по умолчанию `false`.
+21. Добавлена инструкция `docs/HOWTO_ADD_TEXTS.md` — полный цикл добавления текста (оригинал → чистовик → согласие → правки → meta → chunks → SFT → split → train → журналы). Созданы локальные шаблоны: `data/journal/PRIVATE_JOURNAL.md`, `data/replacements.md`, `data/edits/<тип>/`; папка `adapters/` добавлена в `.gitignore`. Обнаружены файлы `data/raw/external_consented/kak_proshel_den_studenta_raw.txt` и `data/processed/external_consented/kak_proshel_den_studenta_clean.txt`; они ещё не зарегистрированы (нет meta, согласия, журнала правок, нарезки).
 
 ## 5. Текущие артефакты
 
@@ -82,6 +83,7 @@
 | `_smoke_noeval_768.log` | Лог проверки без eval |
 | `_smoke_review_sft_768/` | Результат smoke-теста обучения на SFT-примерах рецензии |
 | `_smoke_review_sft_768.log` | Лог smoke-теста на SFT-примерах рецензии |
+| `docs/HOWTO_ADD_TEXTS.md` | Полный цикл добавления текстов, согласий, правок и журналов |
 | `docs/` | Документация проекта |
 
 ## 6. Результаты обучений
