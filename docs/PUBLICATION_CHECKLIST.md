@@ -20,8 +20,8 @@
 
 - [x] Решено, где локально лежит репозиторий — `C:\ai-finetune` (git `main`, коммит `28fccc6`).
 - [x] GitHub CLI установлен (2.108.0, per-user).
-- [ ] Пройден `gh auth login`.
-- [ ] Создан GitHub-репозиторий `Fearrlesz/lipa-ai` и выполнен push.
+- [x] Пройден `gh auth login` (аккаунт `Fearrlesz`).
+- [x] Создан публичный GitHub-репозиторий `Fearrlesz/lipa-ai` и выполнен push `main`.
 - [ ] Выбрана лицензия (MIT/Apache-2.0/другая) или осознанно отложена.
 - [x] `.gitignore` исключает `.venv/`, `data/`, `data_private/`, `*.log`, `my_lora_adapter*/`, `__pycache__/`, `.env`, токены.
 - [x] В первом коммите нет секретов, весов и приватных данных (проверено `git status`).

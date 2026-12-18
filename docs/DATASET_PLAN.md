@@ -10,9 +10,20 @@ C:\ai-finetune\data\
 │   ├── reviews\              # свои рецензии (первый материал)
 │   ├── scenarios\            # старый и новый сценарии
 │   └── external_consented\   # присланный текст с согласия автора
-├── processed\                # подготовленные JSONL (позже)
+├── processed\                # очищенные тексты, фрагменты и SFT-примеры
+│   ├── reviews\              # очищенные рецензии .txt/.md
+│   ├── scenarios\            # очищенные сценарии .txt/.md
+│   ├── external_consented\   # очищенный присланный текст
+│   ├── chunks\               # фрагменты <= 700 токенов (prepare_texts.py)
+│   └── sft\                  # messages-примеры (chunks_to_sft.py), train/val
 └── golden\                   # golden-промпты для ручной проверки
 ```
+
+Сортировка текстов:
+
+- по типу — папка (`reviews`, `scenarios`, `external_consented`, `cinephilium`);
+- по публичности — поле `"public": true/false` в `<имя>_meta.json` рядом с очищенным текстом (или в `consent.md` для внешних текстов);
+- по документу — один файл = один документ; `group_key` в SFT-примерах не даёт фрагментам одного документа попасть одновременно в train и val.
 
 Папка `data/` исключена из git. Приватные тексты не попадают в репозиторий и на HF.
 

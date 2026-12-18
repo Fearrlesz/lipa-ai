@@ -93,6 +93,68 @@ C:\ai-finetune\.venv\Scripts\python.exe train.py
   --resume-from-checkpoint C:\ai-finetune\my_lora_adapter\checkpoint-20
 ```
 
+### 4.1) Как добавлять свои тексты и резать их под лимит токенов
+
+Папки (всё в `data/` исключено из git):
+
+```text
+data/raw/reviews/              # оригиналы рецензий (как получили)
+data/raw/scenarios/            # оригиналы сценариев
+data/raw/external_consented/   # присланные тексты с согласия
+data/raw/cinephilium/          # материалы Cinephilium
+data/processed/reviews/        # очищенные рецензии (.txt/.md)
+data/processed/scenarios/      # очищенные сценарии
+data/processed/chunks/         # нарезанные фрагменты JSONL (результат)
+```
+
+Порядок:
+
+1. Сохраните текст в UTF-8 как `.txt`/`.md` в `data/processed/<тип>/` (например, `data/processed/reviews/taina_reki_suchzhou_clean.txt`).
+2. При желании положите рядом `<имя>_meta.json`: `{"title": "...", "public": true, "source": "..."}`.
+3. Нарежьте на фрагменты:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\prepare_texts.py --max-tokens 700
+```
+
+Скрипт считает токены токенизатором Qwen, режет по абзацам/предложениям (длинные предложения — по токенам) и пишет `data/processed/chunks/<тип>/<имя>.jsonl`. В консоль выводится только статистика, без содержимого.
+
+Пример: рецензия «Тайна реки Сучжоу» — 1224 токена, разбита на 2 фрагмента (635 и 589 токенов) при `--max-tokens 700`.
+
+Важно: лимит `768` — это лимит **одного обучающего примера**, а не всего датасета. Один длинный текст режется на много фрагментов; модель видит их по очереди на разных шагах. Фрагменты `chunks/*.jsonl` — промежуточный формат; перед обучением из них делаются `messages`-примеры (промпт + ответ), которые и подаются в `--data-file`.
+
+4. Упакуйте фрагменты в `messages`-примеры:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\chunks_to_sft.py `
+  --input data\processed\chunks\reviews `
+  --output data\processed\sft\reviews.jsonl
+```
+
+По умолчанию инструкция — «Напиши фрагмент текста в стиле проекта «Липа».». Её можно заменить:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\chunks_to_sft.py `
+  --input data\processed\chunks\scenarios `
+  --output data\processed\sft\scenarios.jsonl `
+  --instruction "Продолжи сцену в стиле проекта «Липа»." `
+  --system-prompt "Ты — помощник сценариста журнала «Липа»."
+```
+
+Скрипт проверяет каждый пример после применения chat template (по умолчанию `<= 768` токенов) и пишет поле `group_key` (идентификатор документа). Если пример не влезает, скрипт остановится с ошибкой, а не обрежет текст молча.
+
+5. Train/val делите **по целым документам**, а не по фрагментам:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\split_dataset.py `
+  --input data\processed\sft\all.jsonl `
+  --train-out data\processed\sft\train.jsonl `
+  --eval-out data\processed\sft\val.jsonl `
+  --group-key group_key --eval-count 1 --seed 42
+```
+
+При `--group-key` параметр `--eval-count` означает число **документов** (групп), а не записей. Для одного документа разбиение по группам невозможно — нужно минимум 2 документа. Дальше запускайте `train.py --data-file ... --eval-file ...`, как в разделе 4.
+
 ### 5) Наблюдение за обучением в реальном времени
 
 Окно 1 — запуск обучения:
