@@ -334,6 +334,19 @@ Set-Location C:\ai-finetune
 
 ---
 
+### Шаг 7.1. Содержательные инструкции для уже очищенных текстов
+
+Если чистовики, метаданные, согласия и нарезка уже есть, а в очереди не хватает содержательных задач, шаги 0–5 повторять не нужно. Используй data/question_queue/pending_sources.md, а не raw. Добавляй вручную подготовленные пары brief/context/answer в data/instruction_data/new_examples.jsonl (вне Git) по формату docs/INSTRUCTION_SFT.md. Общие варианты инструкций находятся в instruction_data/prompts.json.
+
+Пересобери с проверкой токенов, маски и разделением:
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts\prepare_instruction_dataset.py --overwrite
+.\.venv\Scripts\python.exe -X utf8 data\question_queue\build_pending_sources.py
+```
+
+Основной набор — data/processed/sft/instruction_train.jsonl и instruction_val.jsonl. Дополнительная сборка instruction_plus_style_* объединяет инструкции и исторические фрагменты, сохраняя те же val-группы. Самостоятельно выбирать смесь и запускать обучение следует после отдельного решения. Полные локальные наборы не коммитить и не публиковать.
+
 ### Шаг 8. Обучить адаптер
 
 Для реального обучения лучше **не использовать старый демо-адаптер**, а указать новую папку:
