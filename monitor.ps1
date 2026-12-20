@@ -25,6 +25,8 @@ while ($true) {
                 $m = $line | ConvertFrom-Json
                 if ($m.event -eq "checkpoint") {
                     Write-Host "[$stamp] ЧЕКПОИНТ  step $($m.step)  epoch=$($m.epoch)  $($m.checkpoint)" -ForegroundColor Cyan
+                } elseif ($m.event -eq "resume") {
+                    Write-Host "[$stamp] ПРОДОЛЖЕНИЕ  step $($m.step)" -ForegroundColor Cyan
                 } elseif ($m.phase -eq "eval") {
                     $parts = @("step $($m.step)/$($m.total_steps)", "eval_loss=$($m.eval_loss)")
                     if ($null -ne $m.eval_token_accuracy) { $parts += "eval_tok_acc=$($m.eval_token_accuracy)" }

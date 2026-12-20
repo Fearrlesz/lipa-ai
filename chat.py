@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""
+r"""
 Интерактивный чат с Qwen2.5-1.5B-Instruct + LoRA-адаптером (4-bit, RTX 3050 6 ГБ).
 
 Запуск:
@@ -34,15 +34,10 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 import torch
-from peft import PeftModel
-from transformers import (
-    AutoModelForCausalLM,
-    AutoTokenizer,
-    BitsAndBytesConfig,
-    TextStreamer,
-)
+from transformers import TextStreamer
 
-MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
+from adapter_loading import load_adapter
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ADAPTER = os.path.join(BASE_DIR, "adapters", "baseline_v1")
 
@@ -88,27 +83,7 @@ def load_model(adapter_path: str):
             "Укажите другой путь через --adapter или сначала обучите адаптер."
         )
 
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, trust_remote_code=True)
-    if tokenizer.pad_token is None:
-        tokenizer.pad_token = tokenizer.eos_token
-
-    bnb_config = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.float16,
-    )
-    base = AutoModelForCausalLM.from_pretrained(
-        MODEL_ID,
-        quantization_config=bnb_config,
-        device_map={"": 0},
-        dtype=torch.float16,
-        trust_remote_code=True,
-        use_kernels=False,
-    )
-    base.eval()
-    model = PeftModel.from_pretrained(base, adapter_path)
-    model.eval()
+    model, tokenizer = load_adapter(adapter_path)
     model.config.use_cache = True
     return model, tokenizer
 
@@ -207,7 +182,6 @@ def main() -> None:
         )
 
     adapter_path = os.path.abspath(args.adapter)
-    print(f"Модель: {MODEL_ID} (4-bit) | адаптер: {adapter_path}")
     print("Загрузка модели (обычно 20–40 секунд)...", flush=True)
     model, tokenizer = load_model(adapter_path)
     print("Готово. Пишите сообщение; /help — команды, /exit — выход.")

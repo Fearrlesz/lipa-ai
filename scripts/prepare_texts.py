@@ -12,7 +12,7 @@
     python scripts/prepare_texts.py --input-dir data/processed/reviews --max-tokens 700
 
 Метаданные (необязательно): рядом с текстом `<stem>_meta.json`:
-    {"title": "...", "public": true, "source": "..."}
+    {"title": "...", "public": true, "source": "...", "group_key": "..."}
 """
 
 import argparse
@@ -21,11 +21,13 @@ import os
 import re
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 DEFAULT_INPUT = Path(__file__).resolve().parent.parent / "data" / "processed"
 DEFAULT_OUTPUT = Path(__file__).resolve().parent.parent / "data" / "processed" / "chunks"
 DEFAULT_MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
 TEXT_EXTENSIONS = {".txt", ".md", ".markdown"}
+MANIFEST_NAME = ".chunks-manifest.json"
 
 
 def parse_args() -> argparse.Namespace:
@@ -138,11 +140,10 @@ def main() -> None:
     output_dir = Path(args.output_dir).resolve()
     if not input_dir.is_dir():
         raise SystemExit(f"Папка с текстами не найдена: {input_dir}")
+    if input_dir.is_relative_to(output_dir):
+        raise SystemExit("--output-dir не должен совпадать с --input-dir или содержать его")
     if args.max_tokens < 32:
         raise SystemExit("--max-tokens слишком мал (минимум 32)")
-
-    print(f"Токенизатор: {args.model_id}", flush=True)
-    tokenizer = load_tokenizer(args.model_id)
 
     files = []
     excluded = {(input_dir / d).resolve() for d in args.exclude_dir}
@@ -155,59 +156,81 @@ def main() -> None:
         if any(ex == resolved or ex in resolved.parents for ex in excluded):
             continue
         files.append(path)
-    if not files:
-        raise SystemExit(f"В {input_dir} нет .txt/.md файлов")
+    destinations = [path.relative_to(input_dir).with_suffix(".jsonl") for path in files]
+    if len(set(destinations)) != len(destinations):
+        raise SystemExit("Несколько исходников имеют одинаковое имя без расширения. Переименуйте их.")
+
+    tokenizer = None
+    if files:
+        print(f"Токенизатор: {args.model_id}", flush=True)
+        tokenizer = load_tokenizer(args.model_id)
 
     total_chars = 0
     total_tokens = 0
     total_chunks = 0
+    active = []
 
-    for path in files:
-        raw_text = path.read_text(encoding="utf-8-sig")
-        text = raw_text.replace("\r\n", "\n").replace("\r", "\n").strip()
-        if not text:
-            print(f"  ПРОПУСК (пусто): {path.relative_to(input_dir)}")
-            continue
-        meta = load_meta(path)
-        segments = make_segments(text, args.max_tokens, tokenizer)
-        chunks = pack_segments(segments, args.max_tokens, tokenizer)
-        chunk_data = []
-        for chunk in chunks:
-            tok = count_tokens(chunk, tokenizer)
-            if tok < args.min_tokens:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".chunks-", dir=output_dir) as directory:
+        staged = Path(directory)
+        for path, destination in zip(files, destinations):
+            rel = path.relative_to(input_dir)
+            text = path.read_text(encoding="utf-8-sig").strip()
+            if not text:
+                print(f"  ПРОПУСК (пусто): {rel}")
                 continue
-            chunk_data.append((chunk, tok))
-        if not chunk_data:
-            print(f"  ПРОПУСК (нет фрагментов >= {args.min_tokens} токенов): {path.relative_to(input_dir)}")
-            continue
+            meta = load_meta(path)
+            group_key = meta.get("group_key")
+            if group_key is not None and (not isinstance(group_key, str) or not group_key.strip()):
+                raise SystemExit(f"{rel}: group_key в метаданных должен быть непустой строкой")
+            segments = make_segments(text, args.max_tokens, tokenizer)
+            chunks = pack_segments(segments, args.max_tokens, tokenizer)
+            chunk_data = [(chunk, count_tokens(chunk, tokenizer)) for chunk in chunks]
+            chunk_data = [(chunk, tok) for chunk, tok in chunk_data if tok >= args.min_tokens]
+            if not chunk_data:
+                print(f"  ПРОПУСК (нет фрагментов >= {args.min_tokens} токенов): {rel}")
+                continue
 
-        rel = path.relative_to(input_dir)
-        out_path = output_dir / rel.with_suffix(".jsonl")
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
-            for idx, (chunk, tok) in enumerate(chunk_data, 1):
-                rec = {
-                    "source_type": rel.parts[0] if len(rel.parts) > 1 else "other",
-                    "source_file": str(path),
-                    "title": meta.get("title", path.stem),
-                    "public": meta.get("public"),
-                    "author": meta.get("author"),
-                    "chunk_index": idx,
-                    "num_chunks": len(chunk_data),
-                    "tokens": tok,
-                    "text": chunk,
-                }
-                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            staged_path = staged / destination
+            staged_path.parent.mkdir(parents=True, exist_ok=True)
+            with staged_path.open("w", encoding="utf-8", newline="\n") as fh:
+                for idx, (chunk, tok) in enumerate(chunk_data, 1):
+                    rec = {
+                        "source_type": rel.parts[0] if len(rel.parts) > 1 else "other",
+                        "source_file": str(path),
+                        "title": meta.get("title", path.stem),
+                        "public": meta.get("public"),
+                        "author": meta.get("author"),
+                        "chunk_index": idx,
+                        "num_chunks": len(chunk_data),
+                        "tokens": tok,
+                        "text": chunk,
+                    }
+                    if group_key is not None:
+                        rec["group_key"] = group_key.strip()
+                    fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            active.append(destination)
 
-        chars = len(text)
-        toks = count_tokens(text, tokenizer)
-        total_chars += chars
-        total_tokens += toks
-        total_chunks += len(chunk_data)
-        print(
-            f"  {rel}: {chars} симв. | {toks} ток. | {len(chunk_data)} фрагм. "
-            f"(макс. {max(t for _, t in chunk_data)} ток.) -> {out_path}"
+            chars = len(text)
+            toks = count_tokens(text, tokenizer)
+            total_chars += chars
+            total_tokens += toks
+            total_chunks += len(chunk_data)
+            print(
+                f"  {rel}: {chars} симв. | {toks} ток. | {len(chunk_data)} фрагм. "
+                f"(макс. {max(t for _, t in chunk_data)} ток.) -> {output_dir / destination}"
+            )
+
+        manifest = staged / MANIFEST_NAME
+        manifest.write_text(
+            json.dumps([path.as_posix() for path in active], ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
         )
+        for destination in active:
+            out_path = output_dir / destination
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(staged / destination, out_path)
+        os.replace(manifest, output_dir / MANIFEST_NAME)
 
     print(
         f"Готово. Файлов: {len(files)} | символов: {total_chars} | токенов: {total_tokens} | "

@@ -25,10 +25,9 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 import torch
-from peft import PeftModel
-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
-MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
+from adapter_loading import load_adapter
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ADAPTER = os.path.join(BASE_DIR, "my_lora_adapter")
 
@@ -57,7 +56,7 @@ def parse_args() -> argparse.Namespace:
 def generate(model, tokenizer, prompt: str, max_new_tokens: int, do_sample: bool) -> str:
     messages = [{"role": "user", "content": prompt}]
     text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    inputs = tokenizer(text, return_tensors="pt").to(model.device)
+    inputs = tokenizer(text, return_tensors="pt", add_special_tokens=False).to(model.device)
     gen_kwargs = dict(
         max_new_tokens=max_new_tokens,
         do_sample=do_sample,
@@ -83,29 +82,7 @@ def main() -> None:
     prompts = args.prompt if args.prompt else DEFAULT_PROMPTS
 
     print(f"torch {torch.__version__} | GPU: {torch.cuda.get_device_name(0)}")
-    print(f"Модель: {MODEL_ID} (4-bit) | Адаптер: {args.adapter}")
-
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, trust_remote_code=True)
-    if tokenizer.pad_token is None:
-        tokenizer.pad_token = tokenizer.eos_token
-
-    bnb_config = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.float16,
-    )
-    base = AutoModelForCausalLM.from_pretrained(
-        MODEL_ID,
-        quantization_config=bnb_config,
-        device_map={"": 0},
-        dtype=torch.float16,
-        trust_remote_code=True,
-        use_kernels=False,
-    )
-    base.eval()
-    model = PeftModel.from_pretrained(base, args.adapter)
-    model.eval()
+    model, tokenizer = load_adapter(args.adapter)
 
     for i, prompt in enumerate(prompts, 1):
         print("\n" + "=" * 80)

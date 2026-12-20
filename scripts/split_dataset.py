@@ -18,6 +18,7 @@ import os
 import random
 import sys
 from collections import Counter
+from pathlib import Path
 
 
 def parse_args() -> argparse.Namespace:
@@ -35,7 +36,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def read_jsonl(path: str) -> list[dict]:
+def read_jsonl(path: str, group_key: str | None) -> list[dict]:
     records = []
     with open(path, "r", encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, 1):
@@ -50,6 +51,10 @@ def read_jsonl(path: str) -> list[dict]:
                 raise SystemExit(f"Запись {path}:{lineno} должна быть объектом с полем 'messages'")
             if not isinstance(rec["messages"], list) or not rec["messages"]:
                 raise SystemExit(f"Запись {path}:{lineno}: 'messages' должен быть непустым списком")
+            if group_key is not None:
+                value = rec.get(group_key)
+                if type(value) not in (int, str) or not str(value).strip():
+                    raise SystemExit(f"Запись {path}:{lineno}: поле {group_key!r} должно содержать ID группы")
             records.append(rec)
     return records
 
@@ -61,25 +66,32 @@ def main() -> None:
 
     if not os.path.isfile(args.input):
         raise SystemExit(f"Входной файл не найден: {args.input}")
+    paths = [Path(path).resolve() for path in (args.input, args.train_out, args.eval_out)]
+    if len(set(paths)) != 3 or any(
+        left.exists() and right.exists() and left.samefile(right)
+        for index, left in enumerate(paths)
+        for right in paths[index + 1:]
+    ):
+        raise SystemExit("--input, --train-out и --eval-out должны указывать на разные файлы")
     for out_path in (args.train_out, args.eval_out):
+        if os.path.exists(out_path) and not os.path.isfile(out_path):
+            raise SystemExit(f"Путь вывода не является файлом: {out_path}")
         if os.path.exists(out_path) and not args.overwrite:
             raise SystemExit(f"Файл уже существует: {out_path} (добавьте --overwrite, если нужно перезаписать)")
-        parent = os.path.dirname(os.path.abspath(out_path))
-        os.makedirs(parent, exist_ok=True)
 
-    records = read_jsonl(args.input)
+    records = read_jsonl(args.input, args.group_key)
     if len(records) < 2:
         raise SystemExit("Нужно минимум 2 записи для разбиения на train/val.")
 
-    if args.group_key:
+    rng = random.Random(args.seed)
+    if args.group_key is not None:
         groups: dict[str, list[int]] = {}
         for idx, rec in enumerate(records):
-            key = str(rec.get(args.group_key, f"__record_{idx}"))
+            key = str(rec[args.group_key]).strip()
             groups.setdefault(key, []).append(idx)
         group_keys = list(groups)
         if len(group_keys) < 2:
             raise SystemExit("В датасете меньше 2 групп — разбиение по группам невозможно.")
-        rng = random.Random(args.seed)
         rng.shuffle(group_keys)
         eval_group_count = max(1, min(args.eval_count, len(group_keys) - 1))
         eval_groups = set(group_keys[:eval_group_count])
@@ -90,7 +102,6 @@ def main() -> None:
             f"val-групп: {len(eval_groups)}"
         )
     else:
-        rng = random.Random(args.seed)
         indices = list(range(len(records)))
         rng.shuffle(indices)
         eval_count = max(1, min(args.eval_count, len(records) - 1))
@@ -99,7 +110,12 @@ def main() -> None:
 
     train_records = [records[i] for i in range(len(records)) if i in train_indices]
     eval_records = [records[i] for i in range(len(records)) if i in eval_indices]
+    train_messages = {json.dumps(rec["messages"], sort_keys=True) for rec in train_records}
+    if any(json.dumps(rec["messages"], sort_keys=True) in train_messages for rec in eval_records):
+        raise SystemExit("Одинаковые диалоги попали в train и val. Удалите дубликаты или задайте им общую группу.")
 
+    for path in paths[1:]:
+        path.parent.mkdir(parents=True, exist_ok=True)
     with open(args.train_out, "w", encoding="utf-8", newline="\n") as fh:
         for rec in train_records:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")

@@ -25,7 +25,7 @@ import argparse
 import json
 import sys
 from collections import Counter
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_INPUT = BASE_DIR / "data" / "processed" / "chunks"
@@ -33,6 +33,7 @@ DEFAULT_OUTPUT = BASE_DIR / "data" / "processed" / "sft" / "dataset.jsonl"
 DEFAULT_INSTRUCTION = "Напиши фрагмент текста в стиле проекта «Липа»."
 DEFAULT_MAX_TOTAL_TOKENS = 768
 DEFAULT_MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
+MANIFEST_NAME = ".chunks-manifest.json"
 
 
 def parse_args() -> argparse.Namespace:
@@ -51,16 +52,40 @@ def parse_args() -> argparse.Namespace:
                         help="Максимум токенов одного примера после chat template (по умолчанию 768)")
     parser.add_argument("--model-id", default=DEFAULT_MODEL_ID,
                         help="Токенизатор какой модели использовать")
+    parser.add_argument("--public-only", action="store_true",
+                        help="Включить только фрагменты с явным public: true")
     parser.add_argument("--overwrite", action="store_true",
                         help="Разрешить перезапись выходного файла")
     return parser.parse_args()
 
 
 def collect_jsonl_files(input_path: Path) -> list[Path]:
-    if input_path.is_file():
-        return [input_path]
-    if not input_path.is_dir():
+    single_file = input_path.is_file()
+    if not single_file and not input_path.is_dir():
         raise SystemExit(f"Входной путь не найден: {input_path}")
+    directory = input_path.parent if single_file else input_path
+    for root in (directory, *directory.parents):
+        manifest = root / MANIFEST_NAME
+        if not manifest.is_file():
+            continue
+        try:
+            entries = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"Не удалось прочитать список фрагментов {manifest}: {exc}") from exc
+        if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
+            raise SystemExit(f"Некорректный список фрагментов: {manifest}")
+        active = []
+        for entry in entries:
+            path = (root / entry).resolve()
+            if not path.is_relative_to(root) or path.suffix != ".jsonl":
+                raise SystemExit(f"Некорректный путь фрагмента в {manifest}: {entry}")
+            if path == input_path or (not single_file and path.is_relative_to(input_path)):
+                if not path.is_file():
+                    raise SystemExit(f"Фрагмент из {manifest} не найден: {path}")
+                active.append(path)
+        return sorted(set(active))
+    if single_file:
+        return [input_path]
     return sorted(p for p in input_path.rglob("*.jsonl") if p.is_file())
 
 
@@ -108,10 +133,15 @@ def count_chat_tokens(messages: list[dict], tokenizer) -> int:
 
 
 def group_key_for(rec: dict) -> str:
+    group_key = rec.get("group_key")
+    if group_key is not None:
+        if not isinstance(group_key, str) or not group_key.strip():
+            raise ValueError("group_key должен быть непустой строкой")
+        return group_key.strip()
     source_type = str(rec.get("source_type") or "other")
     source_file = rec.get("source_file")
     if source_file:
-        name = Path(str(source_file)).stem
+        name = PureWindowsPath(str(source_file)).stem
     else:
         name = str(rec.get("title") or "document")
     return f"{source_type}/{name}"
@@ -127,6 +157,8 @@ def main() -> None:
     files = collect_jsonl_files(input_path)
     if not files:
         raise SystemExit(f"JSONL-фрагменты не найдены: {input_path}")
+    if any(path.resolve() == output_path or (output_path.exists() and path.samefile(output_path)) for path in files):
+        raise SystemExit("--output не должен совпадать со входным файлом фрагментов")
     if output_path.exists() and not args.overwrite:
         raise SystemExit(f"Файл уже существует: {output_path} (добавьте --overwrite для перезаписи)")
     if args.max_total_tokens < 64:
@@ -138,8 +170,10 @@ def main() -> None:
     tokenizer = AutoTokenizer.from_pretrained(args.model_id, trust_remote_code=True)
 
     chunks = read_chunks(files)
+    if args.public_only:
+        chunks = [(path, lineno, rec) for path, lineno, rec in chunks if rec.get("public") is True]
     if not chunks:
-        raise SystemExit("Во входных файлах нет непустых фрагментов")
+        raise SystemExit("Во входных файлах нет непустых фрагментов после фильтрации")
 
     records = []
     overflow = []
@@ -156,10 +190,14 @@ def main() -> None:
         if total_tokens < 2:
             skipped += 1
             continue
+        try:
+            group_key = group_key_for(rec)
+        except ValueError as exc:
+            raise SystemExit(f"Запись {path}:{lineno}: {exc}") from exc
         records.append(
             {
                 "messages": messages,
-                "group_key": group_key_for(rec),
+                "group_key": group_key,
                 "source_type": rec.get("source_type"),
                 "source_file": rec.get("source_file"),
                 "title": rec.get("title"),

@@ -1,7 +1,7 @@
 # Журнал проекта «Липа» / модель «Лепесток»
 
 Дата обновления: 2026-12-20
-Статус: локальный QLoRA-пайплайн работает; проверочный CUDA smoke-прогон (1 шаг, 768, assistant-only loss) прошёл; публичный адаптер пока не обучен.
+Статус: локальный QLoRA-пайплайн работает; обновлены проверка токенов/сводка/resume-логи и добавлены инструкционные пары (33); проверочный запуск на инструкционных данных (1 шаг, 768) прошёл; публичный адаптер пока не обучен.
 
 ## 1. Цель
 
@@ -31,7 +31,8 @@
 - GPU: NVIDIA GeForce RTX 3050 Laptop, 6 ГБ VRAM
 - Драйвер: 596.53, CUDA 13.2
 - Стек: PyTorch 2.6.0+cu124, transformers 5.27.1, peft 0.22.0, bitsandbytes 0.51.0, trl 1.20.0, datasets 5.2.0, accelerate 1.16.0
-- Проверено 2026-12-20 через `C:\ai-finetune\.venv\Scripts\python.exe`: Python 3.11.9, PyTorch 2.6.0+cu124 (CUDA 12.4), `torch.cuda.is_available() == True`, GPU NVIDIA GeForce RTX 3050 6GB Laptop GPU (6144 MiB), transformers 5.27.1, trl 1.20.0, peft 0.22.0.
+- Проверено 2026-12-20 через `C:\lipa-ai-updated\lipa-ai-main\.venv\Scripts\python.exe` (junction на `C:\ai-finetune\.venv`): Python 3.11.9, PyTorch 2.6.0+cu124 (CUDA 12.4), `torch.cuda.is_available() == True`, GPU NVIDIA GeForce RTX 3050 6GB Laptop GPU (6144 MiB), transformers 5.27.1, trl 1.20.0, peft 0.22.0.
+- Локальная рабочая копия с обновлениями: `C:\lipa-ai-updated\lipa-ai-main` (подключена к `origin/main` GitHub `Fearrlesz/lipa-ai`); `.venv` подключён junction'ом к `C:\ai-finetune\.venv`.
 - `git` установлен (2.56.1)
 - GitHub CLI (`gh`) 2.108.0 установлен per-user через winget; не авторизован (`gh auth status` → not logged in)
 - `C:\ai-finetune` инициализирован как git-репозиторий, ветка `main`, первый коммит `28fccc6`
@@ -80,19 +81,24 @@
 39. Сравнение base vs `adapters/local_v1` на 12 golden-промптах (`infer.py --max-new-tokens 180`, `infer_local_v1.log`, 1039 с): адаптер перенял стиль корпуса, но инструкции соблюдает хуже базы; на части промптов — дегенеративные повторы и уход от темы. Вывод: `local_v1` — диагностический прогон, не рабочий помощник; следующие шаги — assistant-only loss, балансировка датасета, проверка чекпоинтов эпох 1–2, добавление инструкционных примеров.
 40. Добавлены 17 собственных рецензий на музыку (тип `music_reviews`, документы `music_review-001` … `music_review-017`, `public=false` по умолчанию: публикация автором не подтверждалась; согласие третьих лиц не требуется). Оригиналы — `data/raw/music_reviews/`, чистовики и метаданные — `data/processed/music_reviews/`, журналы правок — `data/edits/music_reviews/`. Тексты присланы одной вставкой и разделены по заголовкам; два эпиграфа отнесены к следующим за ними рецензиям. Техническая чистка: удалены декоративные разделители из подчёркиваний/длинных тире, хвостовые пробелы и лишние пустые строки; авторские формулировки, опечатки, цензурированные замены, эмодзи, латиница и пунктуация сохранены. Итого: 17 документов, 55 394 символа (348 абзацев), 41 фрагмент `<=700` токенов (21 050 токенов по фрагментам, 26–700 на фрагмент). `chunks_to_sft.py` пересобрал `all.jsonl`: 149 примеров, 39 документов, 77–751 токен после chat template (лимит 768), дублей assistant-текстов нет; `music_reviews` — 41 пример; типы: `cinephilium` 49, `scenarios` 36, `music_reviews` 41, `reviews` 5, `books` 16, `external_consented` 2; `public=true` 68, `public=false` 81. `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train — 147 записей / 38 документов (68 `public=true` + 79 `public=false`), val — 2 записи / 1 документ (`music_reviews`, `public=false`). `local_train.jsonl`/`local_val.jsonl` не менялись. Обучение не запускалось.
 41. Автор подтвердил публичность всех 17 рецензий на музыку (`music_reviews`, `public=true`); согласие третьих лиц не требуется, это собственные тексты автора. Обновлены метаданные, пересобраны фрагменты (41), `all.jsonl` и split теми же командами. Итого `all.jsonl`: 149 примеров / 39 документов, `public=true` — 109 записей / 36 документов, `public=false` — 40 записей / 3 документа (приватные `books`, `external_consented` и приватный `scenarios`); типы: `books` 16, `cinephilium` 49, `external_consented` 2, `music_reviews` 41, `reviews` 5, `scenarios` 36. Split (`--group-key group_key --eval-count 1 --seed 42`): train — 147 записей / 38 документов (107 `public=true` / 35 документов + 40 `public=false` / 3 документа), val — 2 записи / 1 документ (`music_reviews`, `public=true`). `train.py` переведён на assistant-only лосс: датасет подаётся как `messages` без предварительного `text`, включён `assistant_only_loss=True` (TRL использует training chat template Qwen2.5 с `{% generation %}`), поэтому loss и eval_loss считаются только по токенам ответа ассистента, а инструкция/промпт и служебные токены шаблона замаскированы `-100`. Проверка на всех 149 примерах: 92 482 токена, из них 85 181 токен ответа участвует в лоссе и 7 301 токен промпта/шаблона замаскирован (49 на пример, 7,89%); длины 77–751, пропусков assistant-токенов нет. `training_summary.json` теперь фиксирует `assistant_only_loss: true`. `local_train.jsonl`/`local_val.jsonl` и `adapters/local_v1` не менялись; обучение с новым лоссом не запускалось.
-42. Проверочный запуск обучения на CUDA (2026-12-20, демо-данные, 1 шаг оптимизатора, `max_length=768`, `assistant_only_loss=True`). На старте рабочая копия чистая, `main` = `6f51d2c`; `data_train_demo.jsonl` — 16 примеров, `data_val_demo.jsonl` — 4 примера. Окружение: Python 3.11.9, PyTorch 2.6.0+cu124 (CUDA 12.4), NVIDIA GeForce RTX 3050 6GB Laptop GPU (6.00 ГБ VRAM, на старте свободно 5.04 ГБ). Запуск в отдельной папке `adapters/cuda-smoke-20261220-152504`: `train.py --data-file data_train_demo.jsonl --eval-file data_val_demo.jsonl --max-steps 1 --max-length 768 --eval-steps 1 --save-steps 1 --output-dir adapters\cuda-smoke-20261220-152504 --metrics-file adapters\cuda-smoke-20261220-152504\train_metrics.jsonl`; монитор `monitor.ps1 -MetricsFile adapters\cuda-smoke-20261220-152504\train_metrics.jsonl` работал с тем же файлом, запущен до старта обучения и остановлен после завершения. Код завершения `train.py` — 0 (`train_exit_code.txt` = `0`), общее время запуска 86.5 с, `train_runtime` 27.74 с. Один шаг оптимизатора: train loss 1.1794 (`1.1793946` в `training_summary.json`), grad_norm 2.0499, lr 0.0002, token accuracy 0.7207, 636 токенов. Eval на шаге 1 и финальный eval: eval_loss 1.0254 (`1.0253782`), eval token accuracy 0.7755, 636 токенов. Пиковая VRAM 1.98 ГБ allocated (1.61 ГБ allocated на шаге, 3.22 ГБ занято процессом на GPU; по `nvidia-smi` в мониторе всего занято до 3552 MiB из 6144 MiB). Сохранены `checkpoint-1` (`adapter_config.json`, `adapter_model.safetensors`, `optimizer.pt`, `scheduler.pt`, `rng_state.pth`, `scaler.pt`, `trainer_state.json`, токенизатор), файлы адаптера в папке запуска (`adapter_config.json`, `adapter_model.safetensors`, `tokenizer.json`, `tokenizer_config.json`, `chat_template.jinja`, `training_args.bin`), `eval_metrics.json` и `training_summary.json` (`max_length=768`, `assistant_only_loss=true`, `best_checkpoint` → `...\checkpoint-1`). Логи: `train_console.log`, `monitor.log`, `train_stderr.log`, `train_metrics.jsonl`. `infer.py --adapter adapters\cuda-smoke-20261220-152504 --prompt "Привет! Как дела?"`: код 0, 71.7 с, адаптер загружен и генерирует ответ; без адаптера — длинный ответ с «не могу понять ваш вопрос», с адаптером — «Привет! Я ищущий информацию и помогающий в решении проблем. Чем я могу помочь вам сегодня?»; VRAM infer: allocated 1.15 ГБ, reserved 1.26 ГБ; лог `infer_smoke.log`. Конфигурация `max_length=768` сработала, попытка с `--max-length 512` не потребовалась. Технические накладки: код возврата сначала не фиксировался из-за особенностей `Start-Process` и `echo %ERRORLEVEL%>` в cmd; повторные smoke-прогоны дали те же loss/eval_loss, в финальной папке код возврата записан в `train_exit_code.txt`. Ограничение соблюдено: только 1 проверочный шаг на демо-данных; адаптер — технический smoke-артефакт, не для оценки качества.
+42. Обновлён пайплайн и добавлены инструкционные пары (локальная копия `C:\lipa-ai-updated\lipa-ai-main`). В `train.py`: предпроверка каждого train/eval-диалога (формат `messages`, непустой ответ ассистента, длина и маска ответа на обучающем шаблоне TRL) до загрузки весов; при превышении `--max-length` сообщение указывает датасет, номер записи и число токенов; `--model-revision`; SHA-256 train/eval, `metrics_file`, `training_args` и `model_revision` в `training_summary.json`; событие `resume` в `train_metrics.jsonl` (в мониторе — `ПРОДОЛЖЕНИЕ`); проверка `--save-steps` на кратность `--eval-steps`; независимые `eval_steps`/`save_steps` и `save_strategy="steps"` без eval; проверки `--max-length >= 1` и неотрицательных шагов. Добавлены `adapter_loading.py` (общий загрузчик базы, ревизии и токенизатора адаптера для `infer.py` и `chat.py`; при наличии сохранённого токенизатора берётся он) и `scripts/build_instruction_sft.py` (сборка `messages` из `examples.jsonl` и `prompts.json`, `--system mixed|with|without`, `--check-tokens` с TRL-шаблоном). Данные: `instruction_data/examples.jsonl` — 33 исходные пары, `prompts.json` — 6 задач × (6 формулировок + 2 system-промпта), `sft.jsonl` — 33 пары `messages` (17 с system, 16 без; `continue_scene` 6, `rewrite_dialogue` 6, `copyedit` 6, `scene_analysis` 6, `synopsis` 6, `cinephilium_qa` 3; 7 групп: 6 синтетических по 5 записей + `cinephilium` 3). Добавлена `docs/INSTRUCTION_SFT.md`. В скриптах: `chunks_to_sft.py` — `--public-only`, чтение `.chunks-manifest.json`, проверки `group_key` и `--output`; `split_dataset.py` — проверки непустого `group_key`, разных путей входа/выхода и дублей диалогов в train/val; `prepare_texts.py` — `group_key` из метаданных, атомарная запись через временную папку и `.chunks-manifest.json`, проверки пересечения `--output-dir` с `--input-dir` и совпадения имён. `build_instruction_sft.py --check-tokens --max-length 768` пересобрал 33 пары: длины 166–407 токенов, результат совпал с `instruction_data/sft.jsonl`.
+43. Проведён проверочный smoke-запуск обновлённого пайплайна в локальной копии `C:\lipa-ai-updated\lipa-ai-main` (папка `adapters/cuda-smoke-20261220-153340`, затем `infer.py`). Сборка `build_instruction_sft.py --check-tokens --max-length 768`: код 0, `Examples: 33, groups: 7`, `With system: 17, without system: 16`, 166–407 токенов. `split_dataset.py --input instruction_data/sft.jsonl --train-out ...\data\instr_train.jsonl --eval-out ...\data\instr_val.jsonl --group-key group_key --eval-count 1 --seed 42`: код 0, `Групп: 7 | train-групп: 6 | val-групп: 1`, train 28 / val 5. `train.py --data-file adapters\cuda-smoke-20261220-153340\data\instr_train.jsonl --eval-file adapters\cuda-smoke-20261220-153340\data\instr_val.jsonl --max-steps 1 --max-length 768 --eval-steps 1 --save-steps 1 --output-dir C:\lipa-ai-updated\lipa-ai-main\adapters\cuda-smoke-20261220-153340 --metrics-file C:\lipa-ai-updated\lipa-ai-main\adapters\cuda-smoke-20261220-153340\train_metrics.jsonl`; монитор `monitor.ps1 -MetricsFile` на тот же файл, запущен до старта и остановлен после. Код возврата `train.py` — 0 (`train_exit_code.txt`), полное время запуска 85.9 с, `train_runtime` 25.01 с. Предпроверка: `train: 28 примеров ..., максимум 407 токенов`, `eval: 5 примеров ..., максимум 314 токенов`. 1 шаг оптимизатора: loss 2.1356 (`2.1356201172`), grad_norm 1.271, lr 0.0002, token accuracy 0.6405, 2149 токенов, epoch 0.2857; eval на шаге 1 и финальный eval: eval_loss 1.4422 (`1.4421798`), eval token accuracy 0.6886 (`0.6886110`), 2149 токенов. Пик VRAM 2.18 ГБ allocated (на шаге 1.61 ГБ allocated, 3.42 ГБ занято процессом на GPU; по `nvidia-smi` в мониторе всего до 3613 MiB из 6144 MiB, температура до 62 °C). Сохранены `checkpoint-1` (`adapter_config.json`, `adapter_model.safetensors`, `optimizer.pt`, `scheduler.pt`, `rng_state.pth`, `scaler.pt`, `trainer_state.json`, токенизатор), файлы адаптера в папке запуска, `eval_metrics.json`, `training_summary.json` (`data_sha256=47203f7c…`, `eval_sha256=78571560…`, `model_revision=null`, `assistant_only_loss=true`, `best_checkpoint` → `...\checkpoint-1`, `training_args`, `log_history`), `train_metrics.jsonl` (4 записи), `instr_sft_checked.jsonl`, `instr_build.log`, `monitor.log` (ОБУЧЕНИЕ, ВАЛИДАЦИЯ ×2, ЧЕКПОИНТ), `train_console.log`, `train_stderr.log`. `infer.py --adapter adapters\cuda-smoke-20261220-153340 --prompt "Привет! Как дела?"` (новая версия через `adapter_loading.py`): код 0, 39.5 с, в выводе `Модель: Qwen/Qwen2.5-1.5B-Instruct (4-bit) | Ревизия: по умолчанию | Адаптер: ...`; без адаптера — «…Я здесь, чтобы помочь вам.», с адаптером — тот же текст без последнего предложения (отличие есть, но после 1 шага адаптер почти не меняет ответ); VRAM infer: allocated 1.15 ГБ, reserved 1.26 ГБ; логи `infer_smoke.log`, `infer_smoke_stderr.log`, код в `infer_exit_code.txt`. `--max-length 512` не понадобился. Оговорка: это техническая проверка пайплайна на 1 шаге, не оценка качества.
 
 ## 5. Текущие артефакты
 
 | Файл / папка | Назначение |
 |---|---|
-| `train.py` | QLoRA-обучение, live-метрики, eval, чекпоинты, resume |
-| `infer.py` | Сравнение base vs adapter на промптах |
-| `chat.py` | Интерактивный чат с адаптером (потоковый вывод, история в памяти) |
-| `monitor.ps1` | Живой монитор GPU + `train_metrics.jsonl` (обучение, валидация, чекпоинты) |
-| `scripts/split_dataset.py` | Разбиение JSONL на train/val по записям или группам |
-| `scripts/prepare_texts.py` | Подсчёт токенов и нарезка очищенных текстов на фрагменты JSONL; `--exclude-dir` позволяет пропустить папку |
-| `scripts/chunks_to_sft.py` | Упаковка фрагментов в `messages`-примеры с проверкой лимита 768 |
+| `train.py` | QLoRA-обучение: предпроверка токенов/маски, live-метрики, eval, чекпоинты, resume, SHA-256 и ревизия в сводке |
+| `infer.py` | Сравнение base vs adapter на промптах (через `adapter_loading.py`) |
+| `chat.py` | Интерактивный чат с адаптером (потоковый вывод, история в памяти; через `adapter_loading.py`) |
+| `adapter_loading.py` | Общий загрузчик базы/ревизии/токенизатора адаптера для `infer.py` и `chat.py` |
+| `monitor.ps1` | Живой монитор GPU + `train_metrics.jsonl` (обучение, валидация, чекпоинты, `ПРОДОЛЖЕНИЕ`) |
+| `scripts/split_dataset.py` | Разбиение JSONL на train/val по записям или группам; проверки `group_key`, путей и дублей |
+| `scripts/prepare_texts.py` | Подсчёт токенов и нарезка очищенных текстов на фрагменты JSONL; `group_key` из метаданных, `.chunks-manifest.json`, `--exclude-dir` |
+| `scripts/chunks_to_sft.py` | Упаковка фрагментов в `messages`-примеры с проверкой лимита 768; `--public-only`, чтение `.chunks-manifest.json` |
+| `scripts/build_instruction_sft.py` | Сборка инструкционных `messages` из `examples.jsonl` и `prompts.json`; `--check-tokens` проверяет длину и маску ответа |
+| `instruction_data/examples.jsonl`, `prompts.json`, `sft.jsonl` | 33 инструкционные пары (7 групп, 6 задач; 17 с system, 16 без; 166–407 токенов) и банк формулировок |
+| `docs/INSTRUCTION_SFT.md` | Описание инструкционных пар, задач и сборки |
 | `data.jsonl` | Демо-датасет, 20 диалогов |
 | `data_train_demo.jsonl`, `data_val_demo.jsonl` | Демо-разбиение 16/4 для проверки eval |
 | `my_lora_adapter/` | Текущий адаптер (демо, 3 эпохи / 9 шагов) |
@@ -106,7 +112,6 @@
 | `_smoke_noeval_768.log` | Лог проверки без eval |
 | `_smoke_review_sft_768/` | Результат smoke-теста обучения на SFT-примерах рецензии |
 | `_smoke_review_sft_768.log` | Лог smoke-теста на SFT-примерах рецензии |
-| `adapters/cuda-smoke-20261220-152504/` | Проверочный CUDA smoke-запуск 2026-12-20 (1 шаг, 768, `assistant_only_loss=True`): адаптер, `checkpoint-1`, `eval_metrics.json`, `training_summary.json`, `train_metrics.jsonl`, `train_console.log`, `train_stderr.log`, `monitor.log`, `train_exit_code.txt`, `infer_smoke.log` (локально; `adapters/` в git не попадает) |
 | `docs/HOWTO_ADD_TEXTS.md` | Полный цикл добавления текстов, согласий, правок и журналов |
 | `docs/INSPECT_DATA.md` | Как смотреть токены, фрагменты, SFT-примеры и лог обучения |
 | `scripts/inspect_data.py` | Локальный просмотр JSONL: записи, токены Qwen, chat template |
@@ -119,6 +124,7 @@
 | `data/processed/sft/train.jsonl`, `val.jsonl` | Разбиение по `group_key`: train — 147 записей / 38 документов (107 `public=true` / 35 документов + 40 `public=false` / 3 документа), val — 2 записи / 1 документ (`music_reviews`, `public=true`) (локально) |
 | `data/processed/sft/local_train.jsonl`, `local_val.jsonl` | Локальное разбиение для `local_v1`: 84 записи / 17 документов в train, 8 записей / 4 документа в val (локально) |
 | `adapters/local_v1/`, `train_metrics_local_v1.jsonl`, `train_local_v1.log` | Локальный адаптер (3 эпохи, с приватными данными), метрики и лог прогона; не публиковать |
+| `adapters/cuda-smoke-20261220-153340/` | Smoke-запуск 2026-12-20 на инструкционных данных (1 шаг, 768): адаптер, `checkpoint-1`, `eval_metrics.json`, `training_summary.json`, `train_metrics.jsonl`, `train_console.log`, `train_stderr.log`, `monitor.log`, `instr_build.log`, `instr_sft_checked.jsonl`, `train_exit_code.txt`, `infer_smoke.log`, `infer_exit_code.txt` (локально; `adapters/` в git не попадает) |
 | `docs/` | Документация проекта |
 
 ## 6. Результаты обучений
@@ -227,42 +233,49 @@
 - Вероятные причины: loss считается по всей последовательности, включая инструкцию (не assistant-only); мало данных (84 примера, 33 шага); литературный корпус без инструкционных пар; один длинный документ занимает ~26% train; 3 эпохи при постоянном lr 2e-4 (eval_loss лучший на эпохе 2, затем рост).
 - Вывод: `local_v1` — диагностический прогон пайплайна, в текущем виде не рабочий помощник сценариста. Следующие шаги: assistant-only loss, балансировка/ограничение доли документа, проверка `checkpoint-11`/`checkpoint-22`, 1–2 эпохи/меньший lr, добавление инструкционных примеров (редактура/сокращение/разбор).
 
-### Проверочный CUDA smoke-запуск (2026-12-20, 768, assistant-only loss, 1 шаг)
+### Проверочный CUDA smoke-запуск на инструкционных данных (2026-12-20, 768, assistant-only loss, 1 шаг)
 
-- Окружение: Python 3.11.9, PyTorch 2.6.0+cu124 (CUDA 12.4), NVIDIA GeForce RTX 3050 6GB Laptop GPU, 6.00 ГБ VRAM (на старте свободно 5.04 ГБ); transformers 5.27.1, trl 1.20.0, peft 0.22.0.
-- Данные: `data_train_demo.jsonl` — 16 примеров, `data_val_demo.jsonl` — 4 примера (формат `messages`), `assistant_only_loss=True`.
-- Параметры: `--data-file data_train_demo.jsonl --eval-file data_val_demo.jsonl --max-steps 1 --max-length 768 --eval-steps 1 --save-steps 1 --output-dir adapters\cuda-smoke-20261220-152504 --metrics-file adapters\cuda-smoke-20261220-152504\train_metrics.jsonl`.
-- Монитор: `monitor.ps1 -MetricsFile adapters\cuda-smoke-20261220-152504\train_metrics.jsonl` (тот же файл, что в `--metrics-file`); запущен до старта обучения и остановлен после завершения.
-- Код завершения `train.py`: 0 (`train_exit_code.txt`); общее время запуска 86.5 с, `train_runtime` 27.74 с.
-- Один шаг оптимизатора: train loss 1.1794 (`1.1793946`), grad_norm 2.0499, lr 0.0002, token accuracy 0.7207, 636 токенов.
-- Eval на шаге 1 и финальный eval: eval_loss 1.0254 (`1.0253782`), eval token accuracy 0.7755, 636 токенов.
-- Пиковая VRAM: 1.98 ГБ allocated (1.61 ГБ allocated на шаге); 3.22 ГБ занято процессом на GPU; всего по `nvidia-smi` до 3552 MiB из 6144 MiB.
-- Чекпоинт: `C:\ai-finetune\adapters\cuda-smoke-20261220-152504\checkpoint-1` (`adapter_config.json`, `adapter_model.safetensors`, `optimizer.pt`, `scheduler.pt`, `rng_state.pth`, `scaler.pt`, `trainer_state.json`, файлы токенизатора).
-- Файлы адаптера в папке запуска: `adapter_config.json`, `adapter_model.safetensors`, `tokenizer.json`, `tokenizer_config.json`, `chat_template.jinja`, `training_args.bin`; также `eval_metrics.json` и `training_summary.json` (`max_length=768`, `assistant_only_loss=true`, `best_checkpoint` → `checkpoint-1`).
-- Логи и метрики: `train_metrics.jsonl` (4 записи: train, eval, checkpoint, финальный eval), `train_console.log`, `train_stderr.log`, `monitor.log` (строки ОБУЧЕНИЕ, ВАЛИДАЦИЯ, ЧЕКПОИНТ), `train_exit_code.txt` (= 0).
-- `infer.py --adapter adapters\cuda-smoke-20261220-152504 --prompt "Привет! Как дела?"`: код 0, 71.7 с; адаптер загружается и генерирует ответ. Без адаптера: «Привет! Я ищущий информацию и помогающий в решении проблем. Честно говоря, я не могу понять ваш вопрос или ответить на него. …»; с адаптером: «Привет! Я ищущий информацию и помогающий в решении проблем. Чем я могу помочь вам сегодня?». VRAM infer: allocated 1.15 ГБ, reserved 1.26 ГБ. Лог: `infer_smoke.log`, код возврата: `infer_exit_code.txt` (= 0).
+- Окружение: Python 3.11.9, PyTorch 2.6.0+cu124 (CUDA 12.4), NVIDIA GeForce RTX 3050 6GB Laptop GPU, 6.00 ГБ VRAM (на старте свободно 5.04 ГБ); transformers 5.27.1, trl 1.20.0, peft 0.22.0. Запуск из локальной копии `C:\lipa-ai-updated\lipa-ai-main` (`.venv` — junction на `C:\ai-finetune\.venv`).
+- Данные: `instruction_data/sft.jsonl` (33 инструкционные пары, 7 групп, `max_length=768`). `build_instruction_sft.py --check-tokens --max-length 768`: код 0, длины 166–407 токенов. `split_dataset.py --group-key group_key --eval-count 1 --seed 42`: train 28 / val 5; val — группа `synthetic/kvitantsiya` (5 задач), максимум токенов в train 407, в val 314.
+- Параметры: `--data-file adapters\cuda-smoke-20261220-153340\data\instr_train.jsonl --eval-file adapters\cuda-smoke-20261220-153340\data\instr_val.jsonl --max-steps 1 --max-length 768 --eval-steps 1 --save-steps 1 --output-dir C:\lipa-ai-updated\lipa-ai-main\adapters\cuda-smoke-20261220-153340 --metrics-file C:\lipa-ai-updated\lipa-ai-main\adapters\cuda-smoke-20261220-153340\train_metrics.jsonl`.
+- Монитор: `monitor.ps1 -MetricsFile` на тот же файл; запущен до старта обучения и остановлен после завершения.
+- Код завершения `train.py`: 0 (`train_exit_code.txt`); полное время запуска 85.9 с, `train_runtime` 25.01 с.
+- Предпроверка до загрузки весов: `train: 28 примеров, максимум 407 токенов`; `eval: 5 примеров, максимум 314 токенов`.
+- Один шаг оптимизатора: train loss 2.1356 (`2.1356201172`), grad_norm 1.271, lr 0.0002, token accuracy 0.6405, 2149 токенов, epoch 0.2857.
+- Eval на шаге 1 и финальный eval: eval_loss 1.4422 (`1.4421798`), eval token accuracy 0.6886 (`0.6886110`), 2149 токенов.
+- Пиковая VRAM: 2.18 ГБ allocated (на шаге 1.61 ГБ allocated, 3.42 ГБ занято процессом на GPU; по `nvidia-smi` в мониторе всего до 3613 MiB из 6144 MiB, температура до 62 °C).
+- Чекпоинт: `adapters\cuda-smoke-20261220-153340\checkpoint-1` (`adapter_config.json`, `adapter_model.safetensors`, `optimizer.pt`, `scheduler.pt`, `rng_state.pth`, `scaler.pt`, `trainer_state.json`, файлы токенизатора).
+- Файлы адаптера в папке запуска: `adapter_config.json`, `adapter_model.safetensors`, `tokenizer.json`, `tokenizer_config.json`, `chat_template.jinja`, `training_args.bin`; также `eval_metrics.json` и `training_summary.json` (`data_sha256` и `eval_sha256` заполнены, `model_revision=null`, `assistant_only_loss=true`, `metrics_file` указывает на общий файл, `best_checkpoint` → `checkpoint-1`, `training_args` и `log_history` с одним шагом обучения).
+- Логи и метрики: `train_metrics.jsonl` (4 записи: train, eval, checkpoint, финальный eval), `train_console.log`, `train_stderr.log`, `monitor.log` (строки ОБУЧЕНИЕ, ВАЛИДАЦИЯ ×2, ЧЕКПОИНТ), `instr_build.log`, `instr_sft_checked.jsonl`, `train_exit_code.txt` (= 0).
+- `infer.py --adapter adapters\cuda-smoke-20261220-153340 --prompt "Привет! Как дела?"` (новая версия через `adapter_loading.py`): код 0, 39.5 с; в выводе `Модель: Qwen/Qwen2.5-1.5B-Instruct (4-bit) | Ревизия: по умолчанию | Адаптер: ...`. Без адаптера ответ заканчивается «…Я здесь, чтобы помочь вам.», с адаптером — тот же текст без последнего предложения: адаптер загружается и меняет ответ, но после 1 шага различие минимальное. VRAM infer: allocated 1.15 ГБ, reserved 1.26 ГБ. Логи: `infer_smoke.log`, `infer_smoke_stderr.log`, `infer_exit_code.txt` (= 0).
 - `max_length=768` сработал, запас по VRAM есть; отдельная попытка с `--max-length 512` не потребовалась.
-- Ограничение соблюдено: только 1 проверочный шаг на демо-данных. Адаптер — технический smoke-артефакт, не для оценки качества.
+- Ограничение соблюдено: только 1 проверочный шаг на инструкционных данных. Адаптер — технический smoke-артефакт, не для оценки качества.
 
 ## 7. Что реализовано в `train.py`
 
-- `--max-length` по умолчанию **768** (было 512).
-- `--data-file`, `--eval-file`.
+- `--max-length` по умолчанию **768** (было 512); проверяется `--max-length >= 1`.
+- `--data-file`, `--eval-file`; проверяются на непустоту и формат `messages` с непустым ответом ассистента.
+- До загрузки весов каждый train/eval-диалог проверяется на длину и маску ответа на обучающем шаблоне TRL (`dialogue_token_count`); при превышении `--max-length` сообщение указывает датасет, номер записи и число токенов.
+- `--model-revision`: ревизия базовой модели передаётся в загрузку весов и `LoraConfig`; сохраняется в `training_summary.json` как `model_revision` (`null`, если не задана и не определена).
 - Лосс только по ответам ассистента: датасет подаётся как `messages`, `assistant_only_loss=True` (TRL training chat template Qwen2.5 с `{% generation %}`); инструкция/промпт и служебные токены шаблона маскируются `-100` и в train, и в eval; `training_summary.json` фиксирует `assistant_only_loss: true`.
 - При заданном `--eval-file`:
   - `eval_strategy="steps"` при `--eval-steps > 0`, иначе `"epoch"`;
-  - `save_strategy` синхронизирована с eval;
+  - `save_strategy` синхронизирована с eval; при валидации по шагам `--save-steps` должен быть кратен `--eval-steps`;
+  - без eval `save_strategy="steps"` работает по `--save-steps` независимо;
   - `load_best_model_at_end=True`, `metric_for_best_model="eval_loss"`, `greater_is_better=False`;
   - `save_total_limit=3` по умолчанию;
   - `--early-stopping-patience N` (0 = выключено);
   - `eval_metrics.json` и `training_summary.json` в `--output-dir`.
-- `--resume-from-checkpoint <путь>`.
+- `training_summary.json` пишет параметры запуска, `data_sha256`/`eval_sha256`, `metrics_file`, `training_args`, `model_revision`, `best_checkpoint` и `log_history`.
+- `--resume-from-checkpoint <путь>`; при возобновлении в `train_metrics.jsonl` добавляется событие `resume` (в мониторе — `ПРОДОЛЖЕНИЕ`), журнал метрик дополняется.
 - `--model-id`, `--seed`.
-- `LiveMetricsCallback` пишет в `train_metrics.jsonl`:
+- `LiveMetricsCallback` пишет в `train_metrics.jsonl` (при `--resume-from-checkpoint` — дополняет файл):
   - шаги обучения (`phase="train"`);
   - валидацию (`phase="eval"`, `eval_loss`, `eval_token_accuracy`);
-  - события чекпоинтов (`event="checkpoint"`).
-- `monitor.ps1` отображает обучение, валидацию и чекпоинты; по умолчанию читает `C:\ai-finetune\train_metrics.jsonl`, при другом `--metrics-file` в `train.py` нужно передать тот же путь в `-MetricsFile`.
+  - события чекпоинтов (`event="checkpoint"`);
+  - событие возобновления (`event="resume"`).
+- `monitor.ps1` отображает обучение, валидацию, чекпоинты и `ПРОДОЛЖЕНИЕ`; читает только файл из `-MetricsFile` (по умолчанию `C:\ai-finetune\train_metrics.jsonl`), поэтому путь должен совпадать с `--metrics-file` в `train.py`.
+- `infer.py` и `chat.py` используют `adapter_loading.py`: читают базовую модель, ревизию и токенизатор из папки адаптера (если сохранённого токенизатора нет — загружают токенизатор базы).
 
 ## 8. Известные ограничения и замечания
 
@@ -272,7 +285,7 @@
 - Длинные сцены/рецензии нужно резать на логические фрагменты; при валидации делить по целым документам/сценам.
 - Текущий `train_metrics.jsonl` и `my_lora_adapter` относятся к демо-данным, не к реальному датасету.
 - `infer_last.log` относится к адаптеру после 3 шагов; текущий адаптер после 9 шагов может давать другие ответы.
-- Проверочный CUDA smoke-запуск 2026-12-20 (`adapters/cuda-smoke-20261220-152504`, 1 шаг, 768, `assistant_only_loss=True`, демо-данные) подтвердил работу пайплайна и загрузку адаптера в `infer.py`; это техническая проверка, а не оценка качества. Адаптер — локальный smoke-артефакт, в git и на HF не публикуется.
+- Проверочный CUDA smoke-запуск 2026-12-20 (`adapters/cuda-smoke-20261220-153340`, 1 шаг, 768, `assistant_only_loss=True`, инструкционные данные) подтвердил работу обновлённого пайплайна (предпроверка токенов, `adapter_loading.py`, `infer.py`); после 1 шага ответы с адаптером и без различаются минимально, это техническая проверка, а не оценка качества. Адаптер — локальный smoke-артефакт, в git и на HF не публикуется.
 
 ## 9. Ближайшие шаги
 
