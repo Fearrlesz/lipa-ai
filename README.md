@@ -294,6 +294,19 @@ nvidia-smi
 
 Проверочный прогон 2026-12-20 на `--max-length 768` (`assistant_only_loss=True`, 1 шаг на инструкционных данных, 28 train / 5 val) прошёл: peak `2.18 ГБ` allocated, `3.42 ГБ` занято процессом на GPU (по `nvidia-smi` всего до `3.61 ГБ` из `6.0 ГБ`); `--max-length 512` не понадобился.
 
+### 9) Сравнение base и адаптера на val: `scripts/compare_adapter.py`
+
+Скрипт считает assistant-only loss и token accuracy на эталонных ответах (base и адаптер) и генерирует ответы обоими вариантами (greedy) по каждому примеру `instruction_val.jsonl`:
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts\compare_adapter.py `
+  --adapter adapters\instruction-test-20261220 `
+  --val data\processed\sft\instruction_val.jsonl `
+  --out adapters\instruction-test-20261220\comparison
+```
+
+По умолчанию `--out` — `<adapter>\comparison`, `--val` — `data\processed\sft\instruction_val.jsonl`, лимит генерации — 256 токенов. В папке появляются `comparison.md` (читаемая сводка по примерам), `comparison.jsonl`, `progress.jsonl` (события для мониторинга) и `summary.json`. Файлы содержат тексты примеров из val, поэтому папку результатов не коммитят и не публикуют. Полезные опции: `--max-new-tokens`, `--limit N`, `--only id1,id2`, `--skip-existing`.
+
 ## Что делает `train.py`
 
 - `MODEL_ID` по умолчанию `Qwen/Qwen2.5-1.5B-Instruct`; можно переопределить `--model-id`.
@@ -335,7 +348,18 @@ nvidia-smi
 - `chat.py` — интерактивный чат с адаптером: потоковый вывод, история в памяти,
   `/clear` и `/exit`, обрезка контекста, `--greedy` / `--system` / `--adapter`.
 
-## Текущие результаты (демо/проверочные)
+## Текущие результаты
+
+### Инструкционный набор и диагностический прогон (2026-12-20)
+
+- Локальный набор: 150 инструкционных пар по 39 источникам (120 по реальным материалам + 30 синтетических), 7 задач; разбиение по документам — 130 train / 20 val. Данные лежат только в `data/` и не публикуются.
+- Обучение `Qwen/Qwen2.5-1.5B-Instruct` + LoRA r=16 / alpha=32 / dropout 0.05 по 7 проекциям (18.46 млн параметров, ~1.2% базы), `assistant_only_loss=True`, `max_length=768`, 2 эпохи = 34 шага, `bs=1`, `grad_accum=8`, `lr=2e-4`, `fp16`, `paged_adamw_8bit`. Время 10 мин 44 с, пик VRAM 2.53 ГБ (RTX 3050 6 ГБ).
+- `eval_loss` по эпохам: `1.4410` (эпоха 1, `checkpoint-17`) → `1.4834` (эпоха 2); выбран `checkpoint-17`, вторая эпоха обобщение не улучшила.
+- Сравнение base vs адаптер на 20 val-примерах (4-bit, greedy, до 256 токенов): assistant-only loss `1.6880 → 1.4410`, token accuracy `64.48% → 67.88%` (адаптер лучше по loss в 20/20); среднее лексическое сходство с эталоном `0.1168 → 0.2716` (адаптер ближе в 16/20); средняя длина ответа `584 → 178` символов при эталоне `214`; base упирался в лимит 256 токенов в 9/20, адаптер — в 0/20.
+- Качественно: адаптер выучил короткий формат «только ответ» без вступлений и markdown-списков; фактические ответы по источникам пока нестабильны (неточности и потеря деталей в `source_qa`/`cinephilium_qa`, неполная правка пунктуации в `copyedit`).
+- Адаптер, чекпоинты и результаты сравнения — локально в `adapters\instruction-test-20261220\` (в git не попадают). Воспроизведение: `scripts/compare_adapter.py`.
+
+### Демо и smoke-прогоны
 
 - Проверочный CUDA smoke-запуск 2026-12-20 в локальной копии (`assistant_only_loss=True`,
   1 шаг, `max_length=768`, инструкционные пары `instruction_data/sft.jsonl` 33 пары,
