@@ -159,20 +159,41 @@ data/consent.md                # локальные записи согласи�
 
 При `--group-key` параметр `--eval-count` означает число **документов** (групп), а не записей. Для одного документа разбиение по группам невозможно — нужно минимум 2 документа. Дальше запускайте `train.py --data-file ... --eval-file ...`, как в разделе 4.
 
-### 5) Наблюдение за обучением в реальном времени
+### 5) Наблюдение за обучением в реальном времени (два окна PowerShell)
 
-Окно 1 — запуск обучения:
+Оба окна открываются в `C:\ai-finetune`. Чтобы монитор видел метрики, `--metrics-file` в `train.py` и `-MetricsFile` в `monitor.ps1` должны указывать на **один и тот же файл** — одинаковый полный путь. `monitor.ps1` не ищет файл сам, а читает только переданный в `-MetricsFile` (по умолчанию `C:\ai-finetune\train_metrics.jsonl`). Если `train.py` пишет метрики в папку запуска, передайте этот же путь в монитор; иначе монитор будет показывать только `nvidia-smi`, без шагов обучения и валидации.
+
+Ниже — воспроизводимый проверочный запуск (1 шаг оптимизатора, демо-данные, `max_length=768`). Папку запуска можно взять любую; здесь она совпадает с фактическим прогоном 2026-12-20.
+
+Окно 1 — обучение (метрики и консольный лог сохраняются в папке запуска):
 
 ```powershell
 Set-Location C:\ai-finetune
-.\.venv\Scripts\Activate.ps1
-python train.py --data-file data_train.jsonl --eval-file data_val.jsonl --epochs 3 --eval-steps 20 --save-steps 20
+$run = "C:\ai-finetune\adapters\cuda-smoke-20261220-152504"
+New-Item -ItemType Directory -Path $run -Force | Out-Null
+.\.venv\Scripts\python.exe -X utf8 train.py `
+  --data-file data_train_demo.jsonl `
+  --eval-file data_val_demo.jsonl `
+  --max-steps 1 `
+  --max-length 768 `
+  --eval-steps 1 `
+  --save-steps 1 `
+  --output-dir "$run" `
+  --metrics-file "$run\train_metrics.jsonl" *> "$run\train_console.log"
+"Exit code: $LASTEXITCODE"
 ```
 
-Окно 2 — живой монитор GPU и метрик (обновление каждые ~1.5 с):
+Окно 2 — живой монитор GPU и метрик (обновление каждые ~1.5 с; `-MetricsFile` указывает на тот же файл, что и `--metrics-file` в окне 1):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\ai-finetune\monitor.ps1
+powershell -ExecutionPolicy Bypass -File C:\ai-finetune\monitor.ps1 -MetricsFile "C:\ai-finetune\adapters\cuda-smoke-20261220-152504\train_metrics.jsonl"
+```
+
+Монитор работает до `Ctrl+C`: запустите его до старта обучения и остановите вручную после завершения `train.py`. Чтобы сохранить его вывод в файл:
+
+```powershell
+$run = "C:\ai-finetune\adapters\cuda-smoke-20261220-152504"
+powershell -ExecutionPolicy Bypass -File C:\ai-finetune\monitor.ps1 -MetricsFile "$run\train_metrics.jsonl" *> "$run\monitor.log"
 ```
 
 Монитор печатает:
@@ -183,7 +204,17 @@ powershell -ExecutionPolicy Bypass -File C:\ai-finetune\monitor.ps1
 - загрузку GPU/VRAM/температуру/мощность из `nvidia-smi`.
 
 Если в окне монитора кракозябры — выполните `chcp 65001` перед запуском.
-Полный лог можно сохранять: `python train.py ... 2>&1 | Tee-Object -FilePath train_live.log`.
+
+#### Признаки успешного проверочного прогона
+
+- `train.py` завершился с кодом `0` (`Exit code: 0` в окне 1; при необходимости сохраните код в `train_exit_code.txt`).
+- В `train_console.log` есть строка `[step 1/1] loss=...` и финальная строка `Готово. Адаптер, чекпоинты и сводка сохранены в: ...`.
+- В `monitor.log` есть строки `ОБУЧЕНИЕ step 1/1`, `ВАЛИДАЦИЯ step 1/1`, `ЧЕКПОИНТ step 1` и ещё одна `ВАЛИДАЦИЯ` после финальной проверки.
+- В `train_metrics.jsonl` 4 записи: `phase="train"` (шаг 1/1), `phase="eval"` (валидация на шаге 1), `event="checkpoint"` (`checkpoint-1`) и ещё одна `phase="eval"` (финальная валидация); поля `loss` и `eval_loss` заполнены, `vram_peak_gb` — около `1.98`.
+- В папке запуска лежат файлы адаптера: `adapter_config.json`, `adapter_model.safetensors`, `tokenizer.json`, `tokenizer_config.json`, `chat_template.jinja`, `training_args.bin`, а также `eval_metrics.json` и `training_summary.json`.
+- В `training_summary.json`: `max_length: 768`, `assistant_only_loss: true`, `best_checkpoint` указывает на `checkpoint-1`, в `log_history` ровно один шаг обучения.
+- Папка `checkpoint-1` содержит `adapter_config.json`, `adapter_model.safetensors`, `optimizer.pt`, `scheduler.pt`, `rng_state.pth`, `scaler.pt`, `trainer_state.json` и файлы токенизатора.
+- `infer.py --adapter <папка запуска> --prompt "Привет! Как дела?"` завершился с кодом `0`; в выводе есть блоки `БЕЗ адаптера:` и `С адаптером:`, строка `[VRAM: ...]` и `Готово.`. Подключение адаптера подтверждается тем, что ответы с адаптером и без него различаются.
 
 ### 6) Проверка адаптера: `infer.py`
 
@@ -227,7 +258,7 @@ nvidia-smi
 .\.venv\Scripts\python.exe train.py --max-steps 1 --max-length 256
 ```
 
-Smoke-тест на `--max-length 768` прошёл: peak 1.98 ГБ allocated, 3.22 ГБ занято на GPU.
+Проверочный прогон 2026-12-20 на `--max-length 768` (`assistant_only_loss=True`, 1 шаг) прошёл: peak `1.98 ГБ` allocated, `3.22 ГБ` занято процессом на GPU; `--max-length 512` не понадобился.
 
 ## Что делает `train.py`
 
@@ -252,7 +283,7 @@ Smoke-тест на `--max-length 768` прошёл: peak 1.98 ГБ allocated, 3
   num_tokens, vram_alloc_gb, vram_peak_gb, vram_used_gb, step_time_sec, elapsed_sec`.
   Для валидации: `phase="eval"`, `eval_loss`, `eval_token_accuracy`.
   Для чекпоинтов: `event="checkpoint"`, `checkpoint`.
-- `monitor.ps1` — отдельное окно с `nvidia-smi` + хвост `train_metrics.jsonl`.
+- `monitor.ps1` — отдельное окно с `nvidia-smi` + хвост файла из `-MetricsFile` (по умолчанию `C:\ai-finetune\train_metrics.jsonl`). Если в `train.py` задан другой `--metrics-file`, в монитор нужно передать тот же путь.
 - `infer.py` загружает базу в 4-bit, подключает адаптер через `PeftModel` и сравнивает
   ответы с `model.disable_adapter()` (база) и с адаптером.
 - `chat.py` — интерактивный чат с адаптером: потоковый вывод, история в памяти,
@@ -260,12 +291,21 @@ Smoke-тест на `--max-length 768` прошёл: peak 1.98 ГБ allocated, 3
 
 ## Текущие результаты (демо)
 
-- 20 примеров, 3 эпохи = 9 шагов: loss `3.1327 → 0.6892` (шаг 8) → `0.7672` (шаг 9),
+- Проверочный CUDA smoke-запуск 2026-12-20 (`assistant_only_loss=True`, 1 шаг, `max_length=768`,
+  16 train / 4 val из `data_train_demo.jsonl` / `data_val_demo.jsonl`): train loss `1.1794`,
+  eval loss `1.0254`, eval token accuracy `0.7755`, peak VRAM `1.98 ГБ` allocated
+  (занято на GPU до `3.55 ГБ` из `6.0 ГБ`). Сохранены `checkpoint-1`, файлы адаптера,
+  `eval_metrics.json` и `training_summary.json` в `adapters\cuda-smoke-20261220-152504\`.
+  `infer.py` с этим адаптером на промпте «Привет! Как дела?» завершился с кодом 0: адаптер
+  загружается, ответы с адаптером и без различаются. Логи прогона: `train_console.log`,
+  `monitor.log`, `infer_smoke.log` в той же папке; подробности — в `docs/PROJECT_LOG.md`.
+- 20 примеров, 3 эпохи = 9 шагов (лосс по всей последовательности, до перехода на
+  `assistant_only_loss=True`): loss `3.1327 → 0.6892` (шаг 8) → `0.7672` (шаг 9),
   token accuracy до `0.8471`.
 - VRAM: peak `2.0 ГБ` allocated, занято на GPU `~4.4–5.1 ГБ` (с браузерами).
-- `max_length=512` для этого прогона; `768` проверено отдельным smoke-тестом с eval:
-  train loss `3.2144`, eval loss `2.5014`, eval token accuracy `0.6138`,
-  peak `1.98 ГБ` allocated.
+- `max_length=512` для этого прогона; `768` проверено отдельным smoke-тестом с eval
+  (до перехода на `assistant_only_loss=True`): train loss `3.2144`, eval loss `2.5014`,
+  eval token accuracy `0.6138`, peak `1.98 ГБ` allocated.
 - Resume с `checkpoint-1` проверен: продолжение до 2 шагов, `eval_loss=1.9772`,
   `eval_token_accuracy=0.6577`, чекпоинт `checkpoint-2` сохранён.
 - Обычный путь без eval на 768 проверен: 1 шаг, loss `3.1327`, peak `1.98 ГБ` allocated.
